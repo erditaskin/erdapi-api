@@ -84,7 +84,7 @@ export const providerAuthorization = (
   if (!id || !secret) throw new ApiError("disabled");
   url.search = new URLSearchParams({
     client_id: id,
-    redirect_uri: `${config.API_URL}/v1/auth/${provider}/callback`,
+    redirect_uri: `${config.API_URL}${config.tenant.callbackPrefix}/${provider}/callback`,
     response_type: "code",
     state,
     scope:
@@ -107,7 +107,7 @@ export const exchangeProvider = async (
   verifier: string,
   nonce: string,
 ): Promise<Identity> => {
-  const redirect = `${config.API_URL}/v1/auth/${provider}/callback`;
+  const redirect = `${config.API_URL}${config.tenant.callbackPrefix}/${provider}/callback`;
   if (provider === "google") {
     const result = z.object({ id_token: z.string() }).parse(
       await jsonResponse("https://oauth2.googleapis.com/token", {

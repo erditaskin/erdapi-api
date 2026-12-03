@@ -5,7 +5,29 @@ const flag = z
   .default("false")
   .transform((v) => v === "true");
 const httpsOrigin = z.url().refine((v) => new URL(v).origin === v);
+const tenants = {
+  masterland: {
+    databasePrefix: "masterland_",
+    callbackPrefix: "/v1/auth",
+    nativeCallback: "masterland://auth/callback",
+    appleClientID: "com.erditaskin.masterland",
+    appleTeamID: "F3F723W4SF",
+    facebookAppID: "999025329335282",
+    headerPrefix: "x-masterland",
+  },
+  "tenant-test": {
+    databasePrefix: "tenant_test_",
+    callbackPrefix: "/v1/tenants/tenant-test/auth",
+    nativeCallback: "erdapi-tenant-test://auth/callback",
+    appleClientID: "com.erditaskin.erdapi.tenant-test",
+    appleTeamID: "",
+    facebookAppID: "",
+    headerPrefix: "x-erdapi",
+  },
+} as const;
+
 const schema = z.object({
+  APP_TENANT: z.enum(["masterland", "tenant-test"]).default("masterland"),
   NODE_ENV: z.enum(["local", "test", "production"]).default("local"),
   HOST: z.string().default("127.0.0.1"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4200),
@@ -25,16 +47,14 @@ const schema = z.object({
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   GOOGLE_CLIENT_ID: z.string().default(""),
   GOOGLE_CLIENT_SECRET: z.string().default(""),
-  FACEBOOK_APP_ID: z.string().default("999025329335282"),
+  FACEBOOK_APP_ID: z.string().optional(),
   FACEBOOK_APP_SECRET: z.string().default(""),
   FACEBOOK_API_VERSION: z
     .string()
     .regex(/^v\d+\.\d+$/)
     .default("v25.0"),
-  APPLE_CLIENT_ID: z
-    .literal("com.erditaskin.masterland")
-    .default("com.erditaskin.masterland"),
-  APPLE_TEAM_ID: z.string().default("F3F723W4SF"),
+  APPLE_CLIENT_ID: z.string().min(1).optional(),
+  APPLE_TEAM_ID: z.string().optional(),
   APPLE_KEY_ID: z.string().default(""),
   APPLE_PRIVATE_KEY_PATH: z.string().default(""),
   APP_STORE_PURCHASE_ENVIRONMENT: z
@@ -51,7 +71,12 @@ const schema = z.object({
     .default("ca-app-pub-2972187520207492/2798328693"),
   ACCOUNT_DELETION_ENABLED: flag,
 });
-export type Config = z.infer<typeof schema>;
+export type Config = z.infer<typeof schema> & {
+  tenant: (typeof tenants)[keyof typeof tenants];
+  APPLE_CLIENT_ID: string;
+  APPLE_TEAM_ID: string;
+  FACEBOOK_APP_ID: string;
+};
 export const parseConfig = (input: NodeJS.ProcessEnv): Config => {
   const parsed = schema.safeParse(input);
   if (!parsed.success)
@@ -59,16 +84,28 @@ export const parseConfig = (input: NodeJS.ProcessEnv): Config => {
       `Invalid configuration keys: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`,
     );
   const config = parsed.data;
+  const tenant = tenants[config.APP_TENANT];
   const database = new URL(config.DATABASE_URL).pathname.slice(1);
-  if (!/^masterland_[a-z0-9_]+$/.test(database))
-    throw Error("Masterland database required");
-  if (config.NODE_ENV === "test" && !database.startsWith("masterland_test"))
+  if (!database.startsWith(tenant.databasePrefix) ||
+      !/^[a-z0-9_]+$/.test(database.slice(tenant.databasePrefix.length)))
+    throw Error("Tenant database required");
+  if (config.NODE_ENV === "test" && config.APP_TENANT === "masterland" && !database.startsWith("masterland_test"))
     throw Error("Test database required");
+  if (config.NODE_ENV === "production" && config.APP_TENANT === "tenant-test")
+    throw Error("Test tenant is local only");
+  if (config.APPLE_CLIENT_ID && config.APPLE_CLIENT_ID !== tenant.appleClientID)
+    throw Error("Apple client ID must match the tenant");
   if (
     config.NODE_ENV === "production" &&
     (!config.API_URL.startsWith("https://") ||
       !config.SITE_ORIGIN.startsWith("https://"))
   )
     throw Error("Production requires HTTPS");
-  return config;
+  return {
+    ...config,
+    tenant,
+    APPLE_CLIENT_ID: tenant.appleClientID,
+    APPLE_TEAM_ID: config.APPLE_TEAM_ID ?? tenant.appleTeamID,
+    FACEBOOK_APP_ID: config.FACEBOOK_APP_ID ?? tenant.facebookAppID,
+  };
 };

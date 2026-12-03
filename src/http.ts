@@ -18,7 +18,7 @@ import { z } from "zod";
 import type postgres from "postgres";
 import { type Config } from "./config.js";
 import { ApiError, errors, uuid } from "./core.js";
-import { registerRanking } from "./ranking.js";
+import { ensureRankingProfile, registerRanking } from "./ranking.js";
 import { registerAuth } from "./auth/routes.js";
 import { registerCloud } from "./cloud.js";
 import { registerPurchases } from "./purchases/routes.js";
@@ -125,10 +125,10 @@ export const buildApp = async (
       "app",
       "accept-language",
       "authorization",
-      "x-masterland-owner",
-      "x-masterland-progress-generation",
-      "x-masterland-device-id",
-      "x-masterland-device-os",
+      `${config.tenant.headerPrefix}-owner`,
+      `${config.tenant.headerPrefix}-progress-generation`,
+      `${config.tenant.headerPrefix}-device-id`,
+      `${config.tenant.headerPrefix}-device-os`,
     ],
     exposedHeaders: ["x-request-id"],
   });
@@ -137,6 +137,8 @@ export const buildApp = async (
     void reply
       .header("x-request-id", request.id)
       .header("cache-control", "no-store");
+    if (request.headers.app !== undefined && request.headers.app !== config.APP_TENANT)
+      throw new ApiError("validation");
     // No cookies are accepted as API authority. Native requests use bearer sessions.
     if (request.headers.origin && request.headers.origin !== config.SITE_ORIGIN)
       throw new ApiError("forbidden");
@@ -193,17 +195,20 @@ export const buildApp = async (
     const writesProgress = request.method === "PUT" && route === "/v1/save";
     if (
       (mutatesAccount || writesProgress) &&
-      request.headers["x-masterland-progress-generation"] !==
+      request.headers[`${config.tenant.headerPrefix}-progress-generation`] !==
         String(config.PROGRESS_GENERATION)
     )
       throw new ApiError("generation_mismatch");
   });
-  registerAuth(app);
-  registerRanking(app);
+  const isMasterland = config.APP_TENANT === "masterland";
+  registerAuth(app, isMasterland ? ensureRankingProfile : undefined);
   registerCloud(app);
-  registerRewards(app);
-  registerPurchases(app);
-  registerDeletion(app);
+  if (isMasterland) {
+    registerRanking(app);
+    registerRewards(app);
+    registerPurchases(app);
+    registerDeletion(app);
+  }
   await app.ready();
   return app;
 };

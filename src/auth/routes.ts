@@ -8,6 +8,7 @@ import {
   ownerLock,
   token,
   uuid,
+  type Executor,
 } from "../core.js";
 import {
   inspectSession,
@@ -27,13 +28,19 @@ import {
   nativeNonce,
   providerAuthorization,
 } from "./providers.js";
-import { ensureRankingProfile } from "../ranking.js";
 import { signInIdentity } from "./service.js";
 
 const provider = z.enum(["google", "facebook"]);
 const reauth = z.boolean().default(false);
 const authLimit = { rateLimit: { max: 10, timeWindow: "1 minute" } };
-export const registerAuth = (app: App) => {
+export const registerAuth = (
+  app: App,
+  ensureProfile?: (
+    tx: Executor,
+    userID: string,
+    language?: string,
+  ) => Promise<void>,
+) => {
   app.post(
     "/v1/auth/guest",
     {
@@ -44,7 +51,7 @@ export const registerAuth = (app: App) => {
       },
     },
     async (request) => {
-      const device = readDevice(request);
+      const device = readDevice(app.config, request);
       const session = await inspectSession(app, request);
       if (session)
         return app.db.begin(async (tx) =>
@@ -60,7 +67,7 @@ export const registerAuth = (app: App) => {
               and kind='guest' and status='active' and not deleted`
           : await tx`insert into users (guest_request_hash) values (${guestRequest}) returning id`;
         if (!user) throw new ApiError("conflict");
-        await ensureRankingProfile(tx, String(user.id), request.headers["accept-language"]);
+        await ensureProfile?.(tx, String(user.id), request.headers["accept-language"]);
         return issueSession(tx, String(user.id), app.config, device);
       });
     },
@@ -69,12 +76,12 @@ export const registerAuth = (app: App) => {
     "/v1/auth/me",
     { schema: { response: { 200: userSchema, ...errors } } },
     async (request) => {
-      const device = readDevice(request);
+      const device = readDevice(app.config, request);
       const { userID } = await requireSession(app, request);
       return app.db.begin(async (tx) => {
         await ownerLock(tx, userID);
         await recordDevice(tx, userID, device);
-        await ensureRankingProfile(tx, userID, request.headers["accept-language"]);
+        await ensureProfile?.(tx, userID, request.headers["accept-language"]);
         return userView(tx, userID);
       });
     },
@@ -153,7 +160,7 @@ export const registerAuth = (app: App) => {
           identity,
           previous,
           attempt.reauthenticate === 1,
-          readDevice(request),
+          readDevice(app.config, request),
         );
       });
     },
@@ -197,7 +204,7 @@ export const registerAuth = (app: App) => {
     },
   );
   app.get(
-    "/v1/auth/:provider/callback",
+    `${app.config.tenant.callbackPrefix}/:provider/callback`,
     {
       config: authLimit,
       schema: {
@@ -216,7 +223,7 @@ export const registerAuth = (app: App) => {
       const [attempt] =
         await app.db`select * from oauth_attempts where state_hash=${hash(request.query.state)} and provider=${request.params.provider} and expires_at>now() and code_hash is null`;
       if (!attempt) throw new ApiError("unauthenticated");
-      const redirect = new URL("masterland://auth/callback");
+      const redirect = new URL(app.config.tenant.nativeCallback);
       redirect.searchParams.set("state", request.query.state);
       if (request.query.error || !request.query.code) {
         await app.db`delete from oauth_attempts where id=${attempt.id}`;
@@ -274,7 +281,7 @@ export const registerAuth = (app: App) => {
           identity,
           bound,
           attempt.reauthenticate === 1,
-          readDevice(request),
+          readDevice(app.config, request),
         );
         await tx`delete from oauth_attempts where id=${attempt.id}`;
         return session;

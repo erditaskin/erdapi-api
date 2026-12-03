@@ -32,7 +32,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    healthcheck:
+    healthcheck: &api-healthcheck
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4200/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 5s
       timeout: 3s
@@ -44,6 +44,43 @@ services:
       <<: *masterland-environment
       DATABASE_URL: postgres://masterland:erdapi-local-postgres@postgres:5432/masterland_local
     command: ["node", "dist/db/migrate.js"]
+    networks: [postgres-data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  tenant-test:
+    <<: *masterland
+    environment: &test-tenant-environment
+      NODE_ENV: local
+      APP_TENANT: tenant-test
+      HOST: 0.0.0.0
+      API_URL: http://localhost:8080
+      SITE_ORIGIN: http://localhost:8080
+      DATABASE_URL: postgres://tenant_test_runtime:erdapi-test-runtime@postgres:5432/tenant_test_local
+    healthcheck: *api-healthcheck
+    depends_on:
+      tenant-test-migrate:
+        condition: service_completed_successfully
+
+  tenant-test-migrate:
+    <<: *masterland
+    environment:
+      <<: *test-tenant-environment
+      DATABASE_URL: postgres://tenant_test_owner:erdapi-test-owner@postgres:5432/tenant_test_local
+    command: ["node", "dist/db/migrate.js"]
+    networks: [postgres-data]
+    depends_on:
+      tenant-test-db:
+        condition: service_completed_successfully
+
+  tenant-test-db:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: erdapi-local-postgres
+    command: ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "masterland", "-d", "postgres", "-f", "/tmp/tenant-test.sql"]
+    volumes:
+      - ./deploy/tenant-test.sql:/tmp/tenant-test.sql:ro
     networks: [postgres-data]
     depends_on:
       postgres:

@@ -20,9 +20,9 @@ export const sessionSchema = z.object({
 });
 const deviceSchema = z.object({ id: z.uuid(), os: z.enum(["ios", "android"]) });
 export type Device = z.infer<typeof deviceSchema>;
-export const readDevice = (request: FastifyRequest) => {
-  const id = request.headers["x-masterland-device-id"];
-  const os = request.headers["x-masterland-device-os"];
+export const readDevice = (config: Config, request: FastifyRequest) => {
+  const id = request.headers[`${config.tenant.headerPrefix}-device-id`];
+  const os = request.headers[`${config.tenant.headerPrefix}-device-os`];
   if (id === undefined && os === undefined) return undefined;
   const device = deviceSchema.safeParse({ id, os });
   if (!device.success) throw new ApiError("validation");
@@ -62,7 +62,7 @@ export const inspectSession = async (
     kind: z.enum(["guest", "registered"]).parse(row.kind),
     authenticatedAt: new Date(row.authenticated_at),
   };
-  const expected = request.headers["x-masterland-owner"];
+  const expected = request.headers[`${app.config.tenant.headerPrefix}-owner`];
   if (expected !== undefined && expected !== session.userID)
     throw new ApiError("forbidden");
   if (row.needs_refresh === true)

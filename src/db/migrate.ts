@@ -11,7 +11,7 @@ try {
   await migrate(drizzle(client), {
     migrationsFolder: fileURLToPath(new URL("./migrations", import.meta.url)),
   });
-  console.log("Masterland migrations applied");
+  console.log(`Migrations applied for ${config.APP_TENANT}`);
 } finally {
   await reserved`select pg_advisory_unlock(732041728)`;
   reserved.release();

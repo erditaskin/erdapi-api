@@ -7,7 +7,7 @@ export const connect = (config: Config) =>
     connect_timeout: 10,
     connection: {
       statement_timeout: 15000,
-      application_name: "masterland-api",
+      application_name: `erdapi-${config.APP_TENANT}`,
     },
     onnotice: () => {},
   });

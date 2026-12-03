@@ -108,7 +108,7 @@ export const registerRewards = (app: App) => {
       if (!app.config.ADMOB_SSV_ENABLED) throw new ApiError("disabled");
       const session = await requireSession(app, request);
       return app.db.begin(async (tx) =>
-        prepareAd(tx, session, request.body, readDevice(request)?.id),
+        prepareAd(tx, session, request.body, readDevice(app.config, request)?.id),
       );
     },
   );
@@ -208,7 +208,7 @@ export const registerRewards = (app: App) => {
     },
     async (request) => {
       const session = await requireSession(app, request);
-      const device = readDevice(request);
+      const device = readDevice(app.config, request);
       if (!device) throw new ApiError("validation");
       const rows =
         await app.db`select r.intent_id, r.amount, i.city_id, i.producer_id, r.reward_day
@@ -229,7 +229,7 @@ export const registerRewards = (app: App) => {
     },
     async (request) => {
       const session = await requireSession(app, request);
-      const device = readDevice(request);
+      const device = readDevice(app.config, request);
       if (!device) throw new ApiError("validation");
       const rows =
         await app.db`update ad_rewards r set redeemed_at=coalesce(r.redeemed_at,now())
