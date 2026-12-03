@@ -4,6 +4,7 @@ umask 077
 root=/opt/erdapi
 cd "$root"
 install -d -m 0700 env secrets releases backups
+install -d -m 0700 -o 10001 -g 10001 secrets/masterland
 if [[ ! -f env/postgres.env ]]; then
     source secrets/admin-seed.env
     : "${EVOPANEL_USERNAME:?set admin seed username}" "${EVOPANEL_EMAIL:?set admin seed email}"

@@ -42,6 +42,7 @@ services:
       RELEASE_ID: ${API_RELEASE:-unconfigured}
       NODE_OPTIONS: --max-old-space-size=80
     ports: ["127.0.0.1:4200:4200"]
+    volumes: ["/opt/erdapi/secrets/masterland:/run/masterland-secrets:ro"]
     read_only: true
     mem_limit: 128m
 

@@ -78,3 +78,7 @@ Puanlar kabul edilmiş bulut kaydından hesaplanır. Sipariş kümülatifleri d�
 Cihaz teslimi kullanan istemci `POST /v1/rewards/prepare` isteğine `energy_boost: true` ekler. Bu intent mevcut enerji reklam biriminin Google imzalı callback'iyle doğrulanır. Ödül türünü intent belirler. UTC günündeki iki boost hakkı, enerji ve üreticinin ortak dört hakkından ayrıdır. `GET /v1/rewards/usage` iki doğrulanmış kullanım sayısını döndürür.
 
 `GET /v1/rewards/device?energy_boost=true` boost ödüllerini `amount: 120` dakika ve imzalı olayın UTC günü `reward_day` ile teslim eder. İstemci her benzersiz ödül için etkin 3× dolum süresine iki saat ekler. Eski istemcilerin sorgusu yalnız bildikleri ödül türlerini alır.
+
+### Erdapi save migration
+
+When enabled, `GET /v1/bootstrap` on `api.erdapi.com` adds `"save_migration": "erdapi-v1"`. An authenticated client can send `x-masterland-save-migration: erdapi-v1` on its normal `PUT /v1/save` request on that host. The first successful eligible write consumes the marker for that account in the same transaction as the save and its receipt. A new marked request after consumption uses the existing revision conflict response. Retry a lost response with the original request ID and payload. Legacy requests, ordinary saves, and retries after the feature flag is disabled use their existing behavior.
