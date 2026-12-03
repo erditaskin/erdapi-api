@@ -13,3 +13,5 @@ Verify the Cloudflare IP list against its official IPv4 and IPv6 exports before 
 Install `masterland-legacy-tls.conf` as a separate site. Use the deployed Masterland certificate and private key from the server secret store for this pre-cutover virtual host. The copied certificate does not renew on Erdapi. Set up renewal after moving DNS.
 
 Both hosts gate game traffic on `/etc/nginx/erdapi-masterland-open`. Leave it absent, and keep `SAVE_MIGRATION_ENABLED=false`, until the coordinated restore, device check and cutover. Configure Masterland's original `API_URL` on the new server so registered OAuth callback URLs stay unchanged. Use `api.erdapi.com` with `App: masterland` for the migration-capable clients.
+
+The verified December 2026 migration and the pending direct DNS switch are recorded in [Masterland cutover](masterland-cutover-2026-12-04.md).
