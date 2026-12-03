@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root=/opt/erdapi
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+for database in masterland_prod evopanel_local; do
+    file="$root/backups/$database-$stamp.dump"
+    docker compose -f "$root/compose.yml" exec -T postgres pg_dump -U erdapi_owner -Fc "$database" > "$file.part"
+    docker compose -f "$root/compose.yml" exec -T postgres pg_restore --list < "$file.part" >/dev/null
+    mv "$file.part" "$file"
+    sha256sum "$file" > "$file.sha256"
+done

@@ -1,0 +1,108 @@
+#!/bin/bash
+set -euo pipefail
+root=/opt/erdapi
+cd "$root"
+exec 9>"$root/.deploy.lock"
+flock -x 9
+
+notify() {
+    if [[ ! -s "$root/secrets/slack-webhook" ]]; then
+        printf '%s\n' "Slack webhook is pending for $1."
+        return
+    fi
+    python3 - "$1" "$2" "$3" <<'PY' || printf '%s\n' 'Slack notification failed.' >&2
+import json
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+url = Path('/opt/erdapi/secrets/slack-webhook').read_text().strip()
+parts = urlsplit(url)
+if parts.scheme != 'https' or parts.hostname not in ('hooks.slack.com', 'hooks.slack-gov.com') or not parts.path.startswith('/services/'):
+    raise SystemExit(1)
+service, release, status = sys.argv[1:]
+request = Request(url, json.dumps({'text': f'Erdapi · {service} · {status} · {release}'}).encode(),
+                  {'Content-Type': 'application/json'})
+try:
+    with urlopen(request, timeout=10) as response:
+        if response.read().strip() != b'ok':
+            raise SystemExit(1)
+except Exception:
+    raise SystemExit(1)
+PY
+}
+
+compose() { docker compose -f "$root/compose.yml" "$@"; }
+
+set_image() {
+    if [[ "$service" == api ]]; then
+        export API_IMAGE="erdapi-api:$1" API_RELEASE="$1"
+    else
+        export WEB_IMAGE="evopanel:$1"
+    fi
+}
+
+ready() {
+    if [[ "$service" == api ]]; then
+        curl -fsS --max-time 3 http://127.0.0.1:4200/ready >/dev/null
+    else
+        curl -fsS --max-time 3 -H 'Host: evopanel.erdapi.com' http://127.0.0.1:3212/ >/dev/null
+    fi
+}
+
+apply() {
+    set_image "$1"
+    compose up -d --no-deps "$service" || return 1
+    for attempt in {1..25}; do
+        if ready; then return 0; fi
+        sleep 1
+    done
+    return 1
+}
+
+service=${2:-}
+case "${1:-}" in
+    status)
+        for unit in api web; do
+            printf '%s ' "$unit"
+            cat "$root/releases/$unit.current" 2>/dev/null || printf '%s\n' pending
+        done
+        compose ps
+        exit
+        ;;
+    activate|rollback|report) ;;
+    *) printf '%s\n' 'Usage: erdapi-deploy status | activate api|web SHA | rollback api|web | report api|web'; exit 2 ;;
+esac
+case "$service" in api|web) ;; *) exit 2 ;; esac
+current="$root/releases/$service.current"
+previous="$root/releases/$service.previous"
+old=$(cat "$current" 2>/dev/null || true)
+case "$1" in
+    rollback) release=$(cat "$previous");;
+    activate) release=${3:-};;
+    report)
+        [[ -n "$old" ]]
+        ready
+        notify "$service" "$old" 'DEPLOY VERIFIED'
+        exit
+        ;;
+esac
+[[ "$release" =~ ^[a-f0-9]{12}$ ]] || exit 2
+if ! apply "$release"; then
+    if [[ -n "$old" ]]; then
+        if apply "$old"; then notify "$service" "$release" 'FAILED · ROLLED BACK'
+        else notify "$service" "$release" 'FAILED · ROLLBACK FAILED'; fi
+    else
+        compose stop "$service"
+        notify "$service" "$release" 'FAILED'
+    fi
+    exit 1
+fi
+if [[ -n "$old" && "$old" != "$release" ]]; then
+    printf '%s\n' "$old" > "$previous.tmp"
+    mv "$previous.tmp" "$previous"
+fi
+printf '%s\n' "$release" > "$current.tmp"
+mv "$current.tmp" "$current"
+notify "$service" "$release" "${1^^} SUCCESS"

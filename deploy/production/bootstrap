@@ -1,0 +1,83 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root=/opt/erdapi
+cd "$root"
+install -d -m 0700 env secrets releases backups
+if [[ ! -f env/postgres.env ]]; then
+    source secrets/admin-seed.env
+    : "${EVOPANEL_USERNAME:?set admin seed username}" "${EVOPANEL_EMAIL:?set admin seed email}"
+    owner_password=$(openssl rand -hex 32)
+    api_password=$(openssl rand -hex 32)
+    reader_password=$(openssl rand -hex 32)
+    auth_password=$(openssl rand -hex 32)
+    signing_secret=$(openssl rand -hex 32)
+    admin_password=$(openssl rand -hex 24)
+    cat > env/postgres.env <<VARS
+POSTGRES_USER=erdapi_owner
+POSTGRES_PASSWORD=$owner_password
+POSTGRES_DB=masterland_prod
+VARS
+    cat > env/api.env <<VARS
+NODE_ENV=production
+APP_TENANT=masterland
+HOST=0.0.0.0
+API_URL=https://api.erdapi.com
+SITE_ORIGIN=https://masterland.app
+DATABASE_URL=postgres://masterland_runtime:$api_password@postgres:5432/masterland_prod
+VARS
+    cat > env/migrate.env <<VARS
+NODE_ENV=production
+APP_TENANT=masterland
+API_URL=https://api.erdapi.com
+SITE_ORIGIN=https://masterland.app
+DATABASE_URL=postgres://erdapi_owner:$owner_password@postgres:5432/masterland_prod
+VARS
+    cat > env/web.env <<VARS
+EVOPANEL_PUBLIC_ORIGIN=https://evopanel.erdapi.com
+EVOPANEL_USERNAME=$EVOPANEL_USERNAME
+EVOPANEL_EMAIL=$EVOPANEL_EMAIL
+EVOPANEL_PASSWORD=$admin_password
+EVOPANEL_DB_PASSWORD=$reader_password
+EVOPANEL_AUTH_DB_PASSWORD=$auth_password
+EVOPANEL_SIGNING_SECRET=$signing_secret
+VARS
+    printf 'API_DB_PASSWORD=%s\n' "$api_password" > secrets/bootstrap.env
+fi
+
+set -a
+source env/web.env
+source secrets/bootstrap.env
+set +a
+compose() { docker compose -f "$root/compose.yml" "$@"; }
+if [[ ${1:-} == database ]]; then
+    compose up -d --wait postgres
+    compose exec -T -e API_DB_PASSWORD -e EVOPANEL_DB_PASSWORD postgres \
+        psql -Xq -v ON_ERROR_STOP=1 -U erdapi_owner -d masterland_prod <<'SQL'
+\getenv api_password API_DB_PASSWORD
+\getenv reader_password EVOPANEL_DB_PASSWORD
+SELECT format('CREATE ROLE masterland_runtime LOGIN PASSWORD %L', :'api_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='masterland_runtime')
+\gexec
+SELECT format('CREATE ROLE evopanel_reader LOGIN PASSWORD %L', :'reader_password')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='evopanel_reader')
+\gexec
+REVOKE CONNECT, TEMPORARY ON DATABASE masterland_prod FROM PUBLIC;
+GRANT CONNECT ON DATABASE masterland_prod TO masterland_runtime, evopanel_reader;
+GRANT USAGE ON SCHEMA public TO masterland_runtime, evopanel_reader;
+ALTER DEFAULT PRIVILEGES FOR ROLE erdapi_owner IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO masterland_runtime;
+ALTER DEFAULT PRIVILEGES FOR ROLE erdapi_owner IN SCHEMA public
+    GRANT USAGE ON SEQUENCES TO masterland_runtime;
+SQL
+    compose exec -T -e EVOPANEL_AUTH_DB_PASSWORD postgres \
+        psql -Xq -v ON_ERROR_STOP=1 -U erdapi_owner -d postgres < admin-schema.sql
+elif [[ ${1:-} == reader ]]; then
+    compose exec -T postgres psql -Xq -v ON_ERROR_STOP=1 -U erdapi_owner -d masterland_prod <<'SQL'
+GRANT SELECT (id, full_name, provider_email, email, kind, status, deleted, created_at) ON users TO evopanel_reader;
+GRANT SELECT (id, user_id, last_seen_at, expires_at, revoked_at) ON sessions TO evopanel_reader;
+GRANT SELECT (user_id, revision, updated_at, payload) ON game_saves TO evopanel_reader;
+SQL
+else
+    exit 2
+fi
