@@ -1,0 +1,90 @@
+name: erdapi
+
+x-masterland: &masterland
+  image: erdapi-masterland:local
+  build:
+    context: .
+    target: api
+  environment: &masterland-environment
+    NODE_ENV: local
+    HOST: 0.0.0.0
+    API_URL: http://localhost:8081
+    DATABASE_URL: postgres://masterland_runtime:erdapi-local-runtime@postgres:5432/masterland_local
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [edge, postgres-data]
+
+services:
+  nginx:
+    build:
+      context: .
+      target: nginx
+    ports: ["127.0.0.1:8080:8080", "127.0.0.1:8081:8081"]
+    depends_on:
+      masterland:
+        condition: service_healthy
+    networks: [edge]
+
+  masterland:
+    <<: *masterland
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4200/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  migrate:
+    <<: *masterland
+    environment:
+      <<: *masterland-environment
+      DATABASE_URL: postgres://masterland:erdapi-local-postgres@postgres:5432/masterland_local
+    command: ["node", "dist/db/migrate.js"]
+    networks: [postgres-data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: masterland_local
+      POSTGRES_USER: masterland
+      POSTGRES_PASSWORD: erdapi-local-postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U masterland -d masterland_local -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/10-runtime-role.sql:ro
+    networks: [postgres-data]
+
+  mongo:
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: erdapi
+      MONGO_INITDB_ROOT_PASSWORD: erdapi-local-mongo
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes: [mongo-data:/data/db]
+    networks: [mongo-data]
+
+networks:
+  edge:
+  postgres-data:
+    internal: true
+  mongo-data:
+    internal: true
+
+volumes:
+  postgres-data:
+  mongo-data:

@@ -1,0 +1,15 @@
+*
+!Dockerfile
+!package.json
+!pnpm-lock.yaml
+!tsconfig.json
+!tsconfig.build.json
+!scripts/
+!scripts/**
+!src/
+!src/**
+!deploy/
+!deploy/nginx.conf
+!drizzle.config.ts
+!test/
+!test/**

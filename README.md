@@ -1,0 +1,35 @@
+# Erdapi
+
+Erdapi hosts game APIs behind a shared Nginx entry point. The first tenant is Masterland. Its Fastify API, migrations and mobile contracts come from Masterland API commit `b31172396aaafa1606fcbd21a14c0270dd1d24d5`. PostgreSQL 16 stores Masterland data. MongoDB 8 is available to future game services on its private network.
+
+## Local Ubuntu 24.04 environment
+
+From the repository root:
+
+```sh
+docker compose up -d --build
+docker compose ps -a
+curl -fsS http://127.0.0.1:8080/ready
+curl -fsS -H 'App: masterland' -H 'Accept-Language: tr-TR' http://127.0.0.1:8080/v1/bootstrap
+```
+
+Nginx and the API run on Ubuntu 24.04 images. PostgreSQL and MongoDB use their own official images and persistent volumes. Only Nginx publishes ports on the host, bound to loopback. Port 8080 is the shared entry point and port 8081 is a local alias for the legacy Masterland host. Local Compose passwords are disposable development defaults. Use `docker compose down` to stop the stack and retain data.
+
+## Tenant routing and accounts
+
+`App: masterland` selects a server-configured upstream. Missing or unknown app headers receive HTTP 400 on the shared endpoint. The legacy host `api.masterland.app` additionally accepts headerless clients and provider callbacks. `/health` and `/ready` are available without a tenant header. Test the legacy route locally with `curl -H 'Host: api.masterland.app' http://127.0.0.1:8080/v1/bootstrap`.
+
+Each game owns its accounts, provider identities, sessions and progress. Masterland keeps its existing `public` tables in a dedicated database on the shared PostgreSQL instance. Its connection pool opens against that database at startup. The API derives the account ID from the bearer session in that database. A second game should receive its own database and runtime role. Shared authentication and purchase modules can use the game's pool and provider settings.
+
+Per-schema isolation is also possible. With a pool dedicated to one tenant, its connection settings can specify a fixed, server-configured schema. A shared pool with per-request schemas requires a transaction and transaction-local schema selection for every transaction. Reusing a session-level schema switch on a shared pool can send a later query to another tenant.
+
+## Masterland data move
+
+1. Keep the Masterland API release and provider configuration aligned with the source. Record the progress generation, OAuth callback URLs, purchase environment, active feature flags and migration version. Transfer required secrets through the target secret store.
+2. Rehearse with a custom-format dump in a fresh `masterland_*` database on the target. Restore the full database contents, including the Drizzle migration journal. Restore as the target owner with `pg_restore --exit-on-error --single-transaction --no-owner --no-acl`. An empty restore target avoids conflicts with the same tables created by migrations.
+3. Compare user, identity, session, save, reward and purchase counts. Confirm a known existing session still resolves its original account and save revision. Test an older client through the legacy host and ensure provider callbacks still use their registered URLs.
+4. For cutover, stop source writes before the final dump, restore, verify and switch the legacy host. Keep a single production writer. Before switching back after the target has accepted writes, reconcile or transfer those writes to the rollback database.
+
+## VPS layout
+
+Use host Nginx with TLS for the shared API and legacy host. Keep the API published on loopback only and the data services on private Docker networks. Use separate runtime and migration PostgreSQL credentials, configure secrets outside the code tree, and take encrypted off-host backups with restore checks. Use the versioned build, readiness and rollback flow in the Masterland deploy reference. This local Compose stack is the development entry point.

@@ -1,0 +1,518 @@
+{
+  "sourceVersion": 31,
+  "producers": {
+    "frostpine-producer-1": {"cityID": "city6", "items": ["frostpine-item-1-1", "frostpine-item-1-2", "frostpine-item-1-3", "frostpine-item-1-4", "frostpine-item-1-5", "frostpine-item-1-6", "frostpine-item-1-7"]},
+    "frostpine-producer-2": {"cityID": "city6", "items": ["frostpine-item-2-1", "frostpine-item-2-2", "frostpine-item-2-3", "frostpine-item-2-4", "frostpine-item-2-5", "frostpine-item-2-6", "frostpine-item-2-7", "frostpine-item-2-8", "frostpine-item-2-9"]},
+    "frostpine-producer-3": {"cityID": "city6", "items": ["frostpine-item-3-1", "frostpine-item-3-2", "frostpine-item-3-3", "frostpine-item-3-4", "frostpine-item-3-5", "frostpine-item-3-6", "frostpine-item-3-7", "frostpine-item-3-8"]},
+    "frostpine-producer-4": {"cityID": "city6", "items": ["frostpine-item-4-1", "frostpine-item-4-2", "frostpine-item-4-3", "frostpine-item-4-4", "frostpine-item-4-5", "frostpine-item-4-6", "frostpine-item-4-7", "frostpine-item-4-8", "frostpine-item-4-9", "frostpine-item-4-10", "frostpine-item-4-11", "frostpine-item-4-12"]},
+    "frostpine-producer-5": {"cityID": "city6", "items": ["frostpine-item-5-1", "frostpine-item-5-2", "frostpine-item-5-3", "frostpine-item-5-4", "frostpine-item-5-5", "frostpine-item-5-6", "frostpine-item-5-7", "frostpine-item-5-8", "frostpine-item-5-9", "frostpine-item-5-10"]},
+    "producer1": {
+      "cityID": "city1",
+      "items": [
+        "item1",
+        "item2",
+        "item27",
+        "item49",
+        "item100",
+        "item101",
+        "item102"
+      ]
+    },
+    "producer5": {
+      "cityID": "city1",
+      "items": [
+        "item29",
+        "item50",
+        "item51",
+        "item52",
+        "item103",
+        "item104",
+        "item105",
+        "item106"
+      ]
+    },
+    "producer8": {
+      "cityID": "city1",
+      "items": [
+        "item53",
+        "item6",
+        "item54",
+        "item7",
+        "item107",
+        "item108",
+        "item109",
+        "item110",
+        "item111"
+      ]
+    },
+    "producer6": {
+      "cityID": "city1",
+      "items": [
+        "item33",
+        "item34",
+        "item35",
+        "item36",
+        "item112",
+        "item113",
+        "item114",
+        "item115",
+        "item116",
+        "item117"
+      ]
+    },
+    "producer7": {
+      "cityID": "city1",
+      "items": [
+        "item37",
+        "item55",
+        "item56",
+        "item57",
+        "item118",
+        "item119",
+        "item120",
+        "item121",
+        "item122",
+        "item123",
+        "item124",
+        "item125"
+      ]
+    },
+    "producer10": {
+      "cityID": "city2",
+      "items": [
+        "item126",
+        "item127",
+        "item128",
+        "item129",
+        "item130",
+        "item131",
+        "item132"
+      ]
+    },
+    "producer11": {
+      "cityID": "city2",
+      "items": [
+        "item133",
+        "item134",
+        "item135",
+        "item136",
+        "item137",
+        "item138",
+        "item139",
+        "item140"
+      ]
+    },
+    "producer12": {
+      "cityID": "city2",
+      "items": [
+        "item141",
+        "item142",
+        "item143",
+        "item144",
+        "item145",
+        "item146",
+        "item147",
+        "item148",
+        "item149"
+      ]
+    },
+    "producer13": {
+      "cityID": "city2",
+      "items": [
+        "item150",
+        "item151",
+        "item152",
+        "item153",
+        "item154",
+        "item155",
+        "item156",
+        "item157",
+        "item158",
+        "item159"
+      ]
+    },
+    "producer14": {
+      "cityID": "city2",
+      "items": [
+        "item160",
+        "item161",
+        "item162",
+        "item163",
+        "item164",
+        "item165",
+        "item166"
+      ]
+    },
+    "producer3": {
+      "cityID": "city3",
+      "items": [
+        "item15",
+        "item16",
+        "item17",
+        "item18",
+        "item19",
+        "item20",
+        "item195",
+        "item196"
+      ]
+    },
+    "producer4": {
+      "cityID": "city3",
+      "items": [
+        "item21",
+        "item22",
+        "item23",
+        "item24",
+        "item25",
+        "item26",
+        "item197",
+        "item198"
+      ]
+    },
+    "producer15": {
+      "cityID": "city3",
+      "items": [
+        "item167",
+        "item199",
+        "item200",
+        "item168",
+        "item201",
+        "item202",
+        "item203"
+      ]
+    },
+    "producer16": {
+      "cityID": "city3",
+      "items": [
+        "item204",
+        "item205",
+        "item206",
+        "item169",
+        "item207",
+        "item208",
+        "item209",
+        "item210"
+      ]
+    },
+    "producer17": {
+      "cityID": "city3",
+      "items": [
+        "item170",
+        "item211",
+        "item212",
+        "item213",
+        "item214",
+        "item215",
+        "item216",
+        "item217"
+      ]
+    },
+    "producer18": {
+      "cityID": "city4",
+      "items": [
+        "item218",
+        "item173",
+        "item219",
+        "item220",
+        "item221",
+        "item222",
+        "item223"
+      ]
+    },
+    "producer19": {
+      "cityID": "city4",
+      "items": [
+        "item224",
+        "item225",
+        "item226",
+        "item227",
+        "item228",
+        "item229",
+        "item230"
+      ]
+    },
+    "producer20": {
+      "cityID": "city4",
+      "items": [
+        "item176",
+        "item246",
+        "item231",
+        "item179",
+        "item232",
+        "item233",
+        "item234"
+      ]
+    },
+    "producer21": {
+      "cityID": "city4",
+      "items": [
+        "item235",
+        "item236",
+        "item237",
+        "item238",
+        "item239",
+        "item175",
+        "item180",
+        "item240"
+      ]
+    },
+    "producer22": {
+      "cityID": "city4",
+      "items": [
+        "item241",
+        "item242",
+        "item243",
+        "item244",
+        "item245",
+        "item174",
+        "item247",
+        "item248"
+      ]
+    },
+    "producer23": {
+      "cityID": "city5",
+      "items": [
+        "item249",
+        "item250",
+        "item251",
+        "item183",
+        "item252",
+        "item189",
+        "item253",
+        "item254"
+      ]
+    },
+    "producer24": {
+      "cityID": "city5",
+      "items": [
+        "item255",
+        "item256",
+        "item185",
+        "item257",
+        "item258",
+        "item259",
+        "item260"
+      ]
+    },
+    "producer25": {
+      "cityID": "city5",
+      "items": [
+        "item261",
+        "item262",
+        "item263",
+        "item264",
+        "item265",
+        "item266",
+        "item267",
+        "item268"
+      ]
+    },
+    "producer26": {
+      "cityID": "city5",
+      "items": [
+        "item269",
+        "item270",
+        "item271",
+        "item272",
+        "item273",
+        "item274",
+        "item275"
+      ]
+    },
+    "producer27": {
+      "cityID": "city5",
+      "items": [
+        "item276",
+        "item277",
+        "item278",
+        "item279",
+        "item280",
+        "item281",
+        "item282"
+      ]
+    }
+  },
+  "achievements": [
+    "city6-frostpine-decorator-rank0",
+    "city6-frostpine-decorator-rank1",
+    "city6-frostpine-decorator-rank2",
+    "city6-frostpine-decorator-rank3",
+    "city6-frostpine-decorator-rank4",
+    "city6-frostpine-decorator-rank5",
+    "city6-frostpine-decorator-rank6",
+    "city6-frostpine-maker-rank0",
+    "city6-frostpine-maker-rank1",
+    "city6-frostpine-maker-rank2",
+    "city6-frostpine-maker-rank3",
+    "city6-frostpine-maker-rank4",
+    "city6-frostpine-maker-rank5",
+    "city6-frostpine-maker-rank6",
+    "city6-frostpine-winter-artisan-rank0",
+    "city6-frostpine-winter-artisan-rank1",
+    "city6-frostpine-winter-artisan-rank2",
+    "city6-frostpine-winter-artisan-rank3",
+    "city6-frostpine-winter-artisan-rank4",
+    "city6-frostpine-winter-artisan-rank5",
+    "city6-frostpine-winter-artisan-rank6",
+
+    "achievement1",
+    "achievement2",
+    "achievement3",
+    "achievement4",
+    "achievement5",
+    "achievement6",
+    "achievement7",
+    "achievement8",
+    "achievement9",
+    "achievement10",
+    "achievement11",
+    "achievement12",
+    "city1-profession1-rank0",
+    "city1-profession2-rank0",
+    "city1-combo1-rank0",
+    "city1-profession1-rank1",
+    "city1-profession2-rank1",
+    "city1-combo1-rank1",
+    "city1-profession1-rank2",
+    "city1-profession2-rank2",
+    "city1-combo1-rank2",
+    "city1-profession1-rank3",
+    "city1-profession2-rank3",
+    "city1-combo1-rank3",
+    "city1-profession1-rank4",
+    "city1-profession2-rank4",
+    "city1-combo1-rank4",
+    "city1-profession1-rank5",
+    "city1-profession2-rank5",
+    "city1-combo1-rank5",
+    "city1-profession1-rank6",
+    "city1-profession2-rank6",
+    "city1-combo1-rank6",
+    "city2-profession5-rank0",
+    "city2-profession6-rank0",
+    "city2-combo2-rank0",
+    "city2-profession5-rank1",
+    "city2-profession6-rank1",
+    "city2-combo2-rank1",
+    "city2-profession5-rank2",
+    "city2-profession6-rank2",
+    "city2-combo2-rank2",
+    "city2-profession5-rank3",
+    "city2-profession6-rank3",
+    "city2-combo2-rank3",
+    "city2-profession5-rank4",
+    "city2-profession6-rank4",
+    "city2-combo2-rank4",
+    "city2-profession5-rank5",
+    "city2-profession6-rank5",
+    "city2-combo2-rank5",
+    "city2-profession5-rank6",
+    "city2-profession6-rank6",
+    "city2-combo2-rank6",
+    "city3-profession3-rank0",
+    "city3-profession4-rank0",
+    "city3-profession7-rank0",
+    "city3-combo3-rank0",
+    "city3-profession3-rank1",
+    "city3-profession4-rank1",
+    "city3-profession7-rank1",
+    "city3-combo3-rank1",
+    "city3-profession3-rank2",
+    "city3-profession4-rank2",
+    "city3-profession7-rank2",
+    "city3-combo3-rank2",
+    "city3-profession3-rank3",
+    "city3-profession4-rank3",
+    "city3-profession7-rank3",
+    "city3-combo3-rank3",
+    "city3-profession3-rank4",
+    "city3-profession4-rank4",
+    "city3-profession7-rank4",
+    "city3-combo3-rank4",
+    "city3-profession3-rank5",
+    "city3-profession4-rank5",
+    "city3-profession7-rank5",
+    "city3-combo3-rank5",
+    "city3-profession3-rank6",
+    "city3-profession4-rank6",
+    "city3-profession7-rank6",
+    "city3-combo3-rank6",
+    "city4-profession8-rank0",
+    "city4-profession9-rank0",
+    "city4-combo4-rank0",
+    "city4-profession8-rank1",
+    "city4-profession9-rank1",
+    "city4-combo4-rank1",
+    "city4-profession8-rank2",
+    "city4-profession9-rank2",
+    "city4-combo4-rank2",
+    "city4-profession8-rank3",
+    "city4-profession9-rank3",
+    "city4-combo4-rank3",
+    "city4-profession8-rank4",
+    "city4-profession9-rank4",
+    "city4-combo4-rank4",
+    "city4-profession8-rank5",
+    "city4-profession9-rank5",
+    "city4-combo4-rank5",
+    "city4-profession8-rank6",
+    "city4-profession9-rank6",
+    "city4-combo4-rank6",
+    "city5-profession10-rank0",
+    "city5-profession11-rank0",
+    "city5-combo5-rank0",
+    "city5-profession10-rank1",
+    "city5-profession11-rank1",
+    "city5-combo5-rank1",
+    "city5-profession10-rank2",
+    "city5-profession11-rank2",
+    "city5-combo5-rank2",
+    "city5-profession10-rank3",
+    "city5-profession11-rank3",
+    "city5-combo5-rank3",
+    "city5-profession10-rank4",
+    "city5-profession11-rank4",
+    "city5-combo5-rank4",
+    "city5-profession10-rank5",
+    "city5-profession11-rank5",
+    "city5-combo5-rank5",
+    "city5-profession10-rank6",
+    "city5-profession11-rank6",
+    "city5-combo5-rank6",
+    "city1-delivery-rank0",
+    "city1-delivery-rank1",
+    "city1-delivery-rank2",
+    "city1-delivery-rank3",
+    "city1-delivery-rank4",
+    "city1-delivery-rank5",
+    "city1-delivery-rank6",
+    "city2-delivery-rank0",
+    "city2-delivery-rank1",
+    "city2-delivery-rank2",
+    "city2-delivery-rank3",
+    "city2-delivery-rank4",
+    "city2-delivery-rank5",
+    "city2-delivery-rank6",
+    "city3-delivery-rank0",
+    "city3-delivery-rank1",
+    "city3-delivery-rank2",
+    "city3-delivery-rank3",
+    "city3-delivery-rank4",
+    "city3-delivery-rank5",
+    "city3-delivery-rank6",
+    "city4-delivery-rank0",
+    "city4-delivery-rank1",
+    "city4-delivery-rank2",
+    "city4-delivery-rank3",
+    "city4-delivery-rank4",
+    "city4-delivery-rank5",
+    "city4-delivery-rank6",
+    "city5-delivery-rank0",
+    "city5-delivery-rank1",
+    "city5-delivery-rank2",
+    "city5-delivery-rank3",
+    "city5-delivery-rank4",
+    "city5-delivery-rank5",
+    "city5-delivery-rank6"
+  ]
+}
