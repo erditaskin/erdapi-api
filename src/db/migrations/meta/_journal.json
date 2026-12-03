@@ -64,6 +64,13 @@
       "when": 1796146676000,
       "tag": "0008_magenta_bishop",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796333527512,
+      "tag": "0009_masterland_save_migration",
+      "breakpoints": true
     }
   ]
 }

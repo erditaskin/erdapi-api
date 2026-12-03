@@ -20,7 +20,12 @@ import { type Config } from "./config.js";
 import { ApiError, errors, uuid } from "./core.js";
 import { ensureRankingProfile, registerRanking } from "./ranking.js";
 import { registerAuth } from "./auth/routes.js";
-import { registerCloud } from "./cloud.js";
+import {
+  advertisesSaveMigration,
+  registerCloud,
+  saveMigrationHeader,
+  saveMigrationID,
+} from "./cloud.js";
 import { registerPurchases } from "./purchases/routes.js";
 import { registerRewards } from "./rewards/routes.js";
 import { registerDeletion } from "./deletion.js";
@@ -124,6 +129,7 @@ export const buildApp = async (
       "content-type",
       "app",
       "accept-language",
+      saveMigrationHeader,
       "authorization",
       `${config.tenant.headerPrefix}-owner`,
       `${config.tenant.headerPrefix}-progress-generation`,
@@ -137,7 +143,10 @@ export const buildApp = async (
     void reply
       .header("x-request-id", request.id)
       .header("cache-control", "no-store");
-    if (request.headers.app !== undefined && request.headers.app !== config.APP_TENANT)
+    if (
+      request.headers.app !== undefined &&
+      request.headers.app !== config.APP_TENANT
+    )
       throw new ApiError("validation");
     // No cookies are accepted as API authority. Native requests use bearer sessions.
     if (request.headers.origin && request.headers.origin !== config.SITE_ORIGIN)
@@ -178,13 +187,19 @@ export const buildApp = async (
         response: {
           200: z.object({
             progress_generation: z.number().int().nonnegative(),
+            save_migration: z.literal(saveMigrationID).optional(),
           }),
         },
       },
     },
-    async (_request, reply) => {
+    async (request, reply) => {
       reply.header("Cache-Control", "no-store");
-      return { progress_generation: config.PROGRESS_GENERATION };
+      return {
+        progress_generation: config.PROGRESS_GENERATION,
+        save_migration: advertisesSaveMigration(app, request.hostname)
+          ? saveMigrationID
+          : undefined,
+      };
     },
   );
   app.addHook("preHandler", async (request) => {

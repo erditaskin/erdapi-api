@@ -80,6 +80,7 @@ export const registerDeletion = (app: App) => {
         await tx`delete from user_devices where user_id=${session.userID}`;
         await tx`delete from oauth_attempts where owner_id=${session.userID}`;
         await tx`delete from sessions where user_id=${session.userID}`;
+        await tx`delete from game_save_migrations where user_id=${session.userID}`;
         await tx`delete from game_save_receipts where user_id=${session.userID}`;
         await tx`delete from game_save_history where user_id=${session.userID}`;
         await tx`delete from game_saves where user_id=${session.userID}`;

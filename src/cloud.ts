@@ -4,6 +4,13 @@ import { ApiError, errors, hash, ownerLock, type Executor } from "./core.js";
 import { canonical, saveSchema, type Save } from "./game/save.js";
 import { requireSession } from "./sessions.js";
 
+export const saveMigrationID = "erdapi-v1" as const;
+export const saveMigrationHeader = "x-masterland-save-migration";
+export const advertisesSaveMigration = (app: App, hostname: string) =>
+  app.config.APP_TENANT === "masterland" &&
+  app.config.SAVE_MIGRATION_ENABLED &&
+  hostname === "api.erdapi.com";
+
 export const writeResult = z.object({
   kind: z.enum(["saved", "conflict"]),
   revision: z.number().int().nonnegative(),
@@ -22,6 +29,7 @@ export const writeSave = async (
   requestID: string,
   save: Save,
   appStoreGrant = 0,
+  migrationID?: typeof saveMigrationID,
 ) => {
   const fingerprint = hash(
     canonical(
@@ -39,6 +47,11 @@ export const writeSave = async (
     await tx`select revision, payload->'appStoreCreditTotal' as credit_total from game_saves where user_id=${owner}`;
   const revision = Number(current?.revision ?? 0);
   if (revision !== expected) return { kind: "conflict" as const, revision };
+  if (migrationID) {
+    const [claimed] =
+      await tx`select 1 from game_save_migrations where user_id=${owner} and migration_id=${migrationID}`;
+    if (claimed) return { kind: "conflict" as const, revision };
+  }
   const creditTotal = z
     .number()
     .int()
@@ -51,6 +64,8 @@ export const writeSave = async (
     on conflict (user_id) do update set revision=excluded.revision,payload=excluded.payload,updated_at=now()`;
   await tx`insert into game_save_receipts (user_id,request_id,fingerprint,revision) values (${owner},${requestID},${fingerprint},${revision + 1})`;
   await tx`delete from game_save_history where user_id=${owner} and revision < ${revision + 1 - 10}`;
+  if (migrationID)
+    await tx`insert into game_save_migrations (user_id,migration_id) values (${owner},${migrationID})`;
   return { kind: "saved" as const, revision: revision + 1 };
 };
 export const registerCloud = (app: App) => {
@@ -94,6 +109,11 @@ export const registerCloud = (app: App) => {
           request.body.expected_revision,
           request.body.request_id,
           request.body.save_payload,
+          0,
+          advertisesSaveMigration(app, request.hostname) &&
+            request.headers[saveMigrationHeader] === saveMigrationID
+            ? saveMigrationID
+            : undefined,
         );
       });
     },

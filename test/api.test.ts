@@ -1111,3 +1111,102 @@ test("boost reserves two slots separately and delivers only to opted-in clients"
   }
   assert.deepEqual((await usage()).json(), { regular: 4, boost: 2 });
 });
+
+test("Erdapi applies save migration once across devices and preserves normal saves and retries", async () => {
+  const login = await guest();
+  const second = await app.inject({
+    method: "POST",
+    url: "/v1/auth/guest",
+    headers: headers(login),
+    payload: { request_id: randomUUID() },
+  });
+  assert.equal(second.statusCode, 200);
+  const device = sessionSchema.parse(second.json());
+  const enabled = await buildApp(
+    { ...config, SAVE_MIGRATION_ENABLED: true },
+    db,
+  );
+  const shared = { host: "api.erdapi.com", app: "masterland" };
+  const legacy = { host: "api.masterland.app" };
+  const send = (
+    target: App,
+    session: Login,
+    id: string,
+    revision: number,
+    extra: { host: string; app?: string } = shared,
+  ) =>
+    target.inject({
+      method: "PUT",
+      url: "/v1/save",
+      headers: {
+        ...headers(session),
+        ...extra,
+        "x-masterland-save-migration": "erdapi-v1",
+      },
+      payload: {
+        request_id: id,
+        expected_revision: revision,
+        save_payload: fixture(),
+      },
+    });
+  try {
+    assert.equal(
+      (await enabled.inject({ url: "/v1/bootstrap", headers: shared })).json()
+        .save_migration,
+      "erdapi-v1",
+    );
+    assert.equal(
+      (await enabled.inject({ url: "/v1/bootstrap", headers: legacy })).json()
+        .save_migration,
+      undefined,
+    );
+    assert.equal(
+      (await app.inject({ url: "/v1/bootstrap", headers: shared })).json()
+        .save_migration,
+      undefined,
+    );
+    const wrong = { ...shared, app: "tenant-test" };
+    assert.equal(
+      (await send(enabled, login, randomUUID(), 0, wrong)).statusCode,
+      422,
+    );
+    assert.deepEqual((await send(enabled, login, randomUUID(), 1)).json(), {
+      kind: "conflict",
+      revision: 0,
+    });
+    const ids = [randomUUID(), randomUUID()];
+    const responses = await Promise.all([
+      send(enabled, login, ids[0]!, 0),
+      send(enabled, device, ids[1]!, 0),
+    ]);
+    assert.deepEqual(responses.map((result) => result.json().kind).sort(), [
+      "conflict",
+      "saved",
+    ]);
+    const [marked] =
+      await db`select count(*)::int as count from game_save_migrations where user_id=${login.user.id}`;
+    assert.equal(marked?.count, 1);
+
+    const winner = responses.findIndex(
+      (result) => result.json().kind === "saved",
+    );
+    assert.deepEqual((await send(app, login, ids[winner]!, 0)).json(), {
+      kind: "saved",
+      revision: 1,
+    });
+    assert.deepEqual((await send(enabled, device, randomUUID(), 1)).json(), {
+      kind: "conflict",
+      revision: 1,
+    });
+    assert.deepEqual((await send(app, device, randomUUID(), 1)).json(), {
+      kind: "saved",
+      revision: 2,
+    });
+    assert.deepEqual(
+      (await send(enabled, device, randomUUID(), 2, legacy)).json(),
+      { kind: "saved", revision: 3 },
+    );
+  } finally {
+    await enabled.close();
+  }
+});

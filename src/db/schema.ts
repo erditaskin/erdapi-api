@@ -137,6 +137,17 @@ export const saveReceipts = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userID, t.requestID] })],
 );
+export const saveMigrations = pgTable(
+  "game_save_migrations",
+  {
+    userID: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    migrationID: text("migration_id").notNull(),
+    createdAt: date("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userID, t.migrationID] })],
+);
 export const saveHistory = pgTable(
   "game_save_history",
   {

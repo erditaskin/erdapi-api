@@ -34,6 +34,7 @@ const schema = z.object({
   API_URL: httpsOrigin.default("http://127.0.0.1:4200"),
   SITE_ORIGIN: httpsOrigin.default("https://masterland.app"),
   DATABASE_URL: z.string().url(),
+  SAVE_MIGRATION_ENABLED: flag,
   PROGRESS_GENERATION: z.coerce
     .number()
     .int()
@@ -86,10 +87,16 @@ export const parseConfig = (input: NodeJS.ProcessEnv): Config => {
   const config = parsed.data;
   const tenant = tenants[config.APP_TENANT];
   const database = new URL(config.DATABASE_URL).pathname.slice(1);
-  if (!database.startsWith(tenant.databasePrefix) ||
-      !/^[a-z0-9_]+$/.test(database.slice(tenant.databasePrefix.length)))
+  if (
+    !database.startsWith(tenant.databasePrefix) ||
+    !/^[a-z0-9_]+$/.test(database.slice(tenant.databasePrefix.length))
+  )
     throw Error("Tenant database required");
-  if (config.NODE_ENV === "test" && config.APP_TENANT === "masterland" && !database.startsWith("masterland_test"))
+  if (
+    config.NODE_ENV === "test" &&
+    config.APP_TENANT === "masterland" &&
+    !database.startsWith("masterland_test")
+  )
     throw Error("Test database required");
   if (config.NODE_ENV === "production" && config.APP_TENANT === "tenant-test")
     throw Error("Test tenant is local only");

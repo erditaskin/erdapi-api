@@ -9,3 +9,7 @@ Set `EVOPANEL_USERNAME` and `EVOPANEL_EMAIL` in the server-only `secrets/admin-s
 The deploy command reads the optional Slack incoming webhook from the root-only `/opt/erdapi/secrets/slack-webhook` file. The backup timer writes verified PostgreSQL archives to the VPS. Configure an independent backup destination before moving live player data.
 
 Verify the Cloudflare IP list against its official IPv4 and IPv6 exports before installing `cloudflare-realip.conf` in `/etc/nginx/conf.d`. Obtain origin TLS certificates before enabling the Cloudflare proxy.
+
+Install `masterland-legacy-tls.conf` as a separate site. Use the deployed Masterland certificate and private key from the server secret store for this pre-cutover virtual host. The copied certificate does not renew on Erdapi. Set up renewal after moving DNS.
+
+Both hosts gate game traffic on `/etc/nginx/erdapi-masterland-open`. Leave it absent, and keep `SAVE_MIGRATION_ENABLED=false`, until the coordinated restore, device check and cutover. Configure Masterland's original `API_URL` on the new server so registered OAuth callback URLs stay unchanged. Use `api.erdapi.com` with `App: masterland` for the migration-capable clients.
