@@ -22,7 +22,8 @@ parts = urlsplit(url)
 if parts.scheme != 'https' or parts.hostname not in ('hooks.slack.com', 'hooks.slack-gov.com') or not parts.path.startswith('/services/'):
     raise SystemExit(1)
 service, release, status = sys.argv[1:]
-request = Request(url, json.dumps({'text': f'Erdapi · {service} · {status} · {release}'}).encode(),
+label = {'api': 'API', 'web': 'evopanel'}[service]
+request = Request(url, json.dumps({'text': f'Erdapi · {label} · {status} · {release}'}).encode(),
                   {'Content-Type': 'application/json'})
 try:
     with urlopen(request, timeout=10) as response:
@@ -30,6 +31,7 @@ try:
             raise SystemExit(1)
 except Exception:
     raise SystemExit(1)
+print(f"Slack delivered: {label}")
 PY
 }
 
