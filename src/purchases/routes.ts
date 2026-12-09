@@ -11,6 +11,7 @@ import { requireSession } from "../sessions.js";
 import {
   loadPurchaseVerifier,
   purchaseEnvironment,
+  purchaseEnvironmentForOrigin,
   validatePurchase,
 } from "./apple.js";
 
@@ -30,9 +31,10 @@ export const registerPurchases = (app: App) => {
   const enabled = () =>
     app.config.APP_STORE_PURCHASE_SETTLEMENT_ENABLED &&
     Boolean(app.config.APP_STORE_PURCHASE_ROOT_PATH) &&
-    (app.config.API_URL === "https://api.masterland.app"
-      ? environment === "Production"
-      : environment === "Sandbox");
+    app.config.APP_TENANT === "masterland" &&
+    purchaseEnvironmentForOrigin(
+      app.config.APP_STORE_PURCHASE_API_URL ?? app.config.API_URL,
+    ) === environment;
   const getVerifier = () => {
     verifier ??= loadPurchaseVerifier(
       app.config.APP_STORE_PURCHASE_ROOT_PATH,

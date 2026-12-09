@@ -28,6 +28,7 @@ import {
 } from "./cloud.js";
 import { registerPurchases } from "./purchases/routes.js";
 import { registerRewards } from "./rewards/routes.js";
+import { registerAppConfig } from "./app-config.js";
 import { registerDeletion } from "./deletion.js";
 
 declare module "fastify" {
@@ -218,6 +219,7 @@ export const buildApp = async (
   const isMasterland = config.APP_TENANT === "masterland";
   registerAuth(app, isMasterland ? ensureRankingProfile : undefined);
   registerCloud(app);
+  registerAppConfig(app);
   if (isMasterland) {
     registerRanking(app);
     registerRewards(app);

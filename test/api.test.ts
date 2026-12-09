@@ -1210,3 +1210,80 @@ test("Erdapi applies save migration once across devices and preserves normal sav
     await enabled.close();
   }
 });
+
+test("a reported username is reset once and only its owner receives the notice", async () => {
+  const reporter = await guest();
+  const player = await guest();
+  const setName = (name: string) => app.inject({
+    method: "PUT", url: "/v1/ranking/profile", headers: headers(player), payload: { name, avatar: 5 },
+  });
+  assert.equal((await setName("ReportedName")).statusCode, 200);
+  const ranking = await app.inject({ method: "GET", url: "/v1/ranking", headers: headers(player) });
+  assert.equal(ranking.statusCode, 200, ranking.body);
+  const { id, nameRevision, score } = ranking.json().me;
+  const submit = (revision: number) => app.inject({
+    method: "POST", url: "/v1/ranking/reports", headers: headers(reporter), payload: { player: id, revision },
+  });
+  assert.equal((await submit(nameRevision)).statusCode, 200);
+  assert.equal((await submit(nameRevision)).statusCode, 200);
+  const [previous] = await db`select id,reports from evopanel_masterland_name_reports() where player=${id}`;
+  assert.equal(previous?.reports, 1);
+  const viewer = (await app.inject({ method: "GET", url: "/v1/ranking", headers: headers(reporter) })).json();
+  assert.equal(viewer.players.find((entry: { id: number }) => entry.id === id).reportedByMe, true);
+  const other = await guest();
+  const bystander = (await app.inject({ method: "GET", url: "/v1/ranking", headers: headers(other) })).json();
+  assert.equal(bystander.players.find((entry: { id: number }) => entry.id === id).reportedByMe, false);
+
+  const moderator = randomUUID();
+  assert.equal((await setName("ChangedName")).statusCode, 200);
+  assert.equal((await submit(nameRevision)).statusCode, 409);
+  const moderate = (report: string) => db`select evopanel_masterland_reset_name(${report}::uuid,${moderator}::uuid) as status`;
+  assert.equal((await moderate(previous!.id))[0]?.status, "stale");
+  assert.equal((await submit(nameRevision + 1)).statusCode, 200);
+  const [current] = await db`select id from evopanel_masterland_name_reports() where player=${id}`;
+  const reset = await Promise.all([moderate(current!.id), moderate(current!.id)]);
+  assert.equal(reset.filter(([row]) => row?.status === "reset").length, 1);
+  const refreshed = (await app.inject({ method: "GET", url: "/v1/ranking", headers: headers(player) })).json().me;
+  assert.equal(refreshed.name, `Oyuncu${id}`);
+  assert.deepEqual(refreshed.score, score);
+  assert.equal(refreshed.avatar, 5);
+  const inbox = (owner: Login) => app.inject({ method: "GET", url: "/v1/ranking/notices", headers: headers(owner) });
+  assert.deepEqual((await inbox(reporter)).json(), []);
+  const notices = (await inbox(player)).json();
+  assert.equal(notices.length, 1);
+  const acknowledge = (owner: Login) => app.inject({
+    method: "POST", url: `/v1/ranking/notices/${notices[0]}/read`, headers: headers(owner),
+  });
+  assert.equal((await acknowledge(reporter)).statusCode, 404);
+  assert.equal((await acknowledge(player)).statusCode, 200);
+  assert.equal((await acknowledge(player)).statusCode, 200);
+  assert.deepEqual((await inbox(player)).json(), []);
+  assert.equal((await setName("RenamedAgain")).statusCode, 200);
+  const resetHistory = await db`select * from evopanel_masterland_name_reset_history(0) where player=${id}`;
+  assert.equal(resetHistory.length, 1);
+  assert.equal(resetHistory[0]?.previous_name, "ChangedName");
+  assert.equal(resetHistory[0]?.assigned_name, `Oyuncu${id}`);
+  assert.ok(resetHistory[0]?.reset_at);
+});
+
+test("Masterland publishes localized launch messages through the existing AppConfig endpoint", async () => {
+  const { fileURLToPath } = await import("node:url");
+  const before = process.env.ERDAPI_APP_CONFIG_FILE;
+  process.env.ERDAPI_APP_CONFIG_FILE = fileURLToPath(new URL("../docs/masterland-launch-messages.sandbox.json", import.meta.url));
+  try {
+    const response = await app.inject({ method: "GET", url: "/v1/app-config", headers: { app: "masterland" } });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(response.headers["cache-control"], "no-store");
+    const config = response.json();
+    assert.equal(config.gemStoreEnabled, true);
+    assert.deepEqual(config.launchMessages.map((message: { id: string }) => message.id), [
+      "new-towns-release-trial-1", "new-towns-queue-trial-1",
+    ]);
+    assert.deepEqual(config.launchMessages[0].action, {
+      target: "cities", label: { tr: "Şehirlere git", en: "Go to cities" },
+    });
+  } finally {
+    if (before === undefined) delete process.env.ERDAPI_APP_CONFIG_FILE;
+    else process.env.ERDAPI_APP_CONFIG_FILE = before;
+  }
+});

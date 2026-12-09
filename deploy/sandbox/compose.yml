@@ -1,0 +1,38 @@
+name: erdapi-masterland-sandbox
+
+services:
+  api:
+    image: ${SANDBOX_IMAGE:?Set SANDBOX_IMAGE to a pinned Erdapi API release}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+    env_file: /opt/erdapi/sandbox/api.env
+    environment:
+      APP_TENANT: masterland
+      NODE_ENV: test
+      HOST: 0.0.0.0
+      API_URL: https://api-test.erdapi.com
+      APP_STORE_PURCHASE_ENVIRONMENT: Sandbox
+      APP_STORE_PURCHASE_SETTLEMENT_ENABLED: "true"
+      APP_STORE_PURCHASE_ROOT_PATH: /run/apple/AppleRootCA-G3.cer
+      SAVE_MIGRATION_ENABLED: "false"
+      ERDAPI_APP_CONFIG_FILE: /run/app-config/masterland.json
+      DB_POOL_MAX: "2"
+      NODE_OPTIONS: --max-old-space-size=56
+    volumes:
+      - /opt/erdapi/sandbox/AppleRootCA-G3.cer:/run/apple/AppleRootCA-G3.cer:ro
+      - /opt/erdapi/app-config/sandbox:/run/app-config:ro
+    ports: ["127.0.0.1:4202:4200"]
+    networks: [edge, data]
+
+networks:
+  edge:
+  data:
+    external: true
+    name: erdapi-prod_data

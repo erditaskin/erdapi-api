@@ -71,6 +71,20 @@
       "when": 1796333527512,
       "tag": "0009_masterland_save_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796647998087,
+      "tag": "0010_masterland_username_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796653798391,
+      "tag": "0011_masterland_name_reset_history",
+      "breakpoints": true
     }
   ]
 }

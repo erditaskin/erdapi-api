@@ -41,8 +41,30 @@ export const rankingProfiles = pgTable("ranking_profiles", {
   number: serial("number").notNull().unique(),
   username: text("username"),
   usernameKey: text("username_key").unique(),
+  nameRevision: integer("name_revision").notNull().default(0),
   avatar: integer("avatar").notNull().default(3),
 }, (t) => [check("ranking_avatar", sql`${t.avatar} between 0 and 8`)]);
+export const rankingNameReports = pgTable("ranking_name_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reporterID: uuid("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  targetID: uuid("target_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  revision: integer("revision").notNull(),
+  createdAt: date("created_at"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  resolvedBy: uuid("resolved_by"),
+}, (t) => [
+  uniqueIndex("ranking_name_report_once").on(t.reporterID, t.targetID, t.revision),
+  index("ranking_name_reports_pending").on(t.createdAt).where(sql`${t.resolvedAt} is null`),
+]);
+export const rankingNameNotices = pgTable("ranking_name_notices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userID: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: date("created_at"),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  previousName: text("previous_name"),
+  assignedName: text("assigned_name"),
+}, (t) => [index("ranking_name_notices_unread").on(t.userID, t.createdAt).where(sql`${t.readAt} is null`)]);
 export const userDevices = pgTable(
   "user_devices",
   {

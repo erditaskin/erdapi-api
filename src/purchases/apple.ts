@@ -11,6 +11,17 @@ export const purchaseEnvironment = z.enum([
   Environment.SANDBOX,
   Environment.PRODUCTION,
 ]);
+export function purchaseEnvironmentForOrigin(apiURL: string) {
+  switch (apiURL) {
+    case "https://api.erdapi.com":
+      return Environment.PRODUCTION;
+    case "https://api-test.erdapi.com":
+      return Environment.SANDBOX;
+    default:
+      return null;
+  }
+}
+
 const catalog = new Map(
   [100, 250, 600, 1500].map((gems) => [
     `com.erditaskin.masterland.gems${gems}`,

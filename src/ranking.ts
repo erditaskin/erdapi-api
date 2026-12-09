@@ -7,6 +7,8 @@ const avatar = z.number().int().min(0).max(8);
 const player = z.object({
   id: z.number().int().positive(),
   name: z.string(),
+  nameRevision: z.number().int().nonnegative(),
+  reportedByMe: z.boolean(),
   avatar,
   rank: z.number().int().positive(),
   score: z.object({ normal: z.number(), support: z.number(), levels: z.number(), towns: z.number(), total: z.number() }),
@@ -47,13 +49,13 @@ const legacyFloors = [0,20,60,120,200,320,480,680,920,1200];
 
 const ranking = (db: Executor) => db`
   with inputs as (
-    select p.number, p.user_id, p.username, p.avatar, s.payload,
+    select p.number, p.user_id, p.username, p.name_revision, p.avatar, s.payload,
       coalesce((s.payload->>'xp')::numeric, 0) as xp
     from ranking_profiles p join users u on u.id=p.user_id
     left join game_saves s on s.user_id=u.id
     where not u.deleted and u.status='active' and p.username is not null
   ), points as (
-    select number,user_id,username,avatar,
+    select number,user_id,username,name_revision,avatar,
       coalesce((payload #>> '{rankingOrders,normal}')::numeric,0)/4 as normal,
       coalesce((payload #>> '{rankingOrders,support}')::numeric,0)/4 as support,
       (case
@@ -77,7 +79,7 @@ const ranking = (db: Executor) => db`
 `;
 
 const asPlayer = (row: Record<string, unknown>) => player.parse({
-  id: Number(row.number), name: row.username, avatar: Number(row.avatar), rank: Number(row.rank),
+  id: Number(row.number), name: row.username, nameRevision: Number(row.name_revision), reportedByMe: row.reported_by_me === true, avatar: Number(row.avatar), rank: Number(row.rank),
   score: { normal: Number(row.normal), support: Number(row.support), levels: Number(row.levels), towns: Number(row.towns), total: Number(row.total) },
 });
 
@@ -98,7 +100,9 @@ export const registerRanking = (app: App) => {
           ::integer * ((rank-1)/${pageSize}) + ${request.query.near ? 0 : request.query.page}) as page
       from own
     )
-    select ranked.*, selected.page, ranked.user_id=${userID} as mine
+    select ranked.*, selected.page, ranked.user_id=${userID} as mine,
+      exists(select 1 from ranking_name_reports report where report.reporter_id=${userID}
+        and report.target_id=ranked.user_id and report.revision=ranked.name_revision) as reported_by_me
     from ranked cross join selected
     where ranked.user_id=${userID} or ranked.rank between selected.page*${pageSize}+1 and (selected.page+1)*${pageSize}
     order by ranked.rank`;
@@ -107,6 +111,41 @@ export const registerRanking = (app: App) => {
     const page = Number(own.page);
     return { page, count: Number(own.count), me: asPlayer(own),
       players: rows.filter((row) => Math.floor((Number(row.rank) - 1)/pageSize) === page).map(asPlayer) };
+  });
+
+  app.post("/v1/ranking/reports", {
+    config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
+    schema: { body: z.strictObject({ player: z.number().int().positive().max(2147483647), revision: z.number().int().nonnegative().max(2147483647) }) },
+  }, async (request, reply) => {
+    const { userID } = await requireSession(app, request);
+    const { player: number, revision } = request.body;
+    await app.db.begin(async (tx) => {
+      const [target] = await tx`select p.user_id, p.username, p.name_revision
+        from ranking_profiles p join users u on u.id=p.user_id
+        where p.number=${number} and not u.deleted and u.status='active' and p.username is not null`;
+      if (!target) throw new ApiError("not_found");
+      if (target.user_id === userID) throw new ApiError("validation");
+      if (target.name_revision !== revision) throw new ApiError("conflict");
+      await tx`insert into ranking_name_reports (reporter_id,target_id,name,revision)
+        values (${userID},${target.user_id},${target.username},${revision}) on conflict do nothing`;
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.get("/v1/ranking/notices", { schema: { response: { 200: z.array(z.uuid()) } } }, async (request, reply) => {
+    const { userID } = await requireSession(app, request);
+    reply.header("Cache-Control", "no-store");
+    const rows = await app.db`select id from ranking_name_notices
+      where user_id=${userID} and read_at is null order by created_at,id limit 30`;
+    return rows.map(({ id }) => String(id));
+  });
+
+  app.post("/v1/ranking/notices/:id/read", { schema: { params: z.object({ id: z.uuid() }) } }, async (request, reply) => {
+    const { userID } = await requireSession(app, request);
+    const [notice] = await app.db`update ranking_name_notices set read_at=coalesce(read_at,now())
+      where user_id=${userID} and id=${request.params.id} returning id`;
+    if (!notice) throw new ApiError("not_found");
+    return reply.send({ ok: true });
   });
 
   app.put("/v1/ranking/profile", {
@@ -124,7 +163,8 @@ export const registerRanking = (app: App) => {
         const [existing] = await tx`select number,username_key from ranking_profiles where user_id=${userID}`;
         const reserved = /^(oyuncu|player)\d+$/.test(key);
         if (reserved && key !== existing?.username_key) throw new ApiError("conflict");
-        const [updated] = await tx`update ranking_profiles p set username=${name},username_key=${key},avatar=${request.body.avatar}
+        const [updated] = await tx`update ranking_profiles p set username=${name},username_key=${key},avatar=${request.body.avatar},
+          name_revision=p.name_revision + (p.username is distinct from ${name})::integer
           from users u where p.user_id=${userID} and u.id=p.user_id and u.status='active' and not u.deleted returning p.avatar`;
         if (!updated) throw new ApiError("unauthenticated");
         return { name, avatar: Number(updated.avatar) };

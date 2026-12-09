@@ -58,6 +58,7 @@ const schema = z.object({
   APPLE_TEAM_ID: z.string().optional(),
   APPLE_KEY_ID: z.string().default(""),
   APPLE_PRIVATE_KEY_PATH: z.string().default(""),
+  APP_STORE_PURCHASE_API_URL: httpsOrigin.optional(),
   APP_STORE_PURCHASE_ENVIRONMENT: z
     .enum(["Sandbox", "Production"])
     .default("Sandbox"),

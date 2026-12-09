@@ -41,8 +41,16 @@ services:
     environment:
       RELEASE_ID: ${API_RELEASE:-unconfigured}
       NODE_OPTIONS: --max-old-space-size=80
+      APP_STORE_PURCHASE_API_URL: https://api.erdapi.com
+      APP_STORE_PURCHASE_ENVIRONMENT: Production
+      APP_STORE_PURCHASE_SETTLEMENT_ENABLED: "true"
+      APP_STORE_PURCHASE_ROOT_PATH: /run/apple/AppleRootCA-G3.cer
+      ERDAPI_APP_CONFIG_FILE: /run/app-config/masterland.json
+    volumes:
+      - /opt/erdapi/app-config/production:/run/app-config:ro
+      - /opt/erdapi/secrets/masterland:/run/masterland-secrets:ro
+      - /opt/erdapi/secrets/masterland/AppleRootCA-G3.cer:/run/apple/AppleRootCA-G3.cer:ro
     ports: ["127.0.0.1:4200:4200"]
-    volumes: ["/opt/erdapi/secrets/masterland:/run/masterland-secrets:ro"]
     read_only: true
     mem_limit: 128m
 
@@ -52,6 +60,10 @@ services:
     env_file: /opt/erdapi/env/web.env
     environment:
       NODE_OPTIONS: --max-old-space-size=96
+      EVOPANEL_APP_CONFIG_DIR: /run/app-config
+      EVOPANEL_MASTERLAND_SANDBOX_DB: masterland_test_apple
+    volumes:
+      - /opt/erdapi/app-config:/run/app-config:rw
     ports: ["127.0.0.1:3212:3212"]
     read_only: true
     tmpfs: ["/app/node_modules/.vite-temp:uid=1000,gid=1000,mode=0700,size=8m"]

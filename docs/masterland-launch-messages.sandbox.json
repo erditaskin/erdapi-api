@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "gemStoreEnabled": true,
+  "rewardedAdsEnabled": true,
+  "announcement": null,
+  "launchMessages": [
+    {
+      "id": "new-towns-release-trial-1",
+      "kind": "action",
+      "title": {"tr":"Yeraltı ve Saklıkoy", "en":"Undercity and Treasurebay"},
+      "body": {
+        "tr":"Yeraltı’nda büyü kitaplarını, asaları ve tomarları birleştir. Saklıkoy’da korsan sancakları, hazine haritaları ve kaptan eşyaları keşfet.",
+        "en":"Merge spellbooks, wands, and scrolls in Undercity. Discover pirate flags, treasure maps, and captain’s gear in Treasurebay."
+      },
+      "action": {"target":"cities", "label":{"tr":"Şehirlere git","en":"Go to cities"}}
+    },
+    {
+      "id": "new-towns-queue-trial-1",
+      "kind": "announcement",
+      "title": {"tr":"Şehir koleksiyonları","en":"Town collections"},
+      "body": {
+        "tr":"Her şehrin ürün basamaklarını Koleksiyon ekranından inceleyebilirsin.",
+        "en":"Browse each town’s item chains in Collections."
+      }
+    }
+  ]
+}

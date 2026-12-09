@@ -1,3 +1,4 @@
+import { purchaseEnvironmentForOrigin } from "../src/purchases/apple.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Environment, Type } from "@apple/app-store-server-library";
@@ -50,4 +51,11 @@ test("purchase payload rejects wrong owner, environment, quantity, app and revok
         ),
       /validation/,
     );
+});
+
+test("Apple purchase environments are limited to the two Erdapi origins", () => {
+  assert.equal(purchaseEnvironmentForOrigin("https://api.erdapi.com"), "Production");
+  assert.equal(purchaseEnvironmentForOrigin("https://api-test.erdapi.com"), "Sandbox");
+  assert.equal(purchaseEnvironmentForOrigin("https://api.masterland.app"), null);
+  assert.equal(purchaseEnvironmentForOrigin("https://unrelated.example"), null);
 });
