@@ -193,13 +193,15 @@ export function registerKatlaMonetization(app: App) {
       },
     },
     async (request) => {
-      if (!config.ADMOB_SSV_ENABLED) throw new ApiError("disabled");
       const keys = await verifierKeys(request.query.key_id ?? "");
       let params: URLSearchParams;
       try {
         params = verifyAdmobSignature(config.API_URL + request.raw.url, keys);
       } catch {
         throw new ApiError("validation");
+      }
+      if (!config.ADMOB_SSV_ENABLED) {
+        return { status: "verified_rewards_disabled" };
       }
       const input = z
         .object({

@@ -14,6 +14,8 @@ services:
     logging:
       driver: json-file
       options: {max-size: "5m", max-file: "2"}
+    volumes:
+      - /opt/erdapi/katlapatla/AppleRootCA-G3.cer:/run/apple/AppleRootCA-G3.cer:ro
     ports: ["127.0.0.1:4204:4200"]
     networks: [edge, data]
     mem_limit: 128m
