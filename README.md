@@ -25,6 +25,12 @@ Per-schema isolation is also possible. With a pool dedicated to one tenant, its 
 
 For a smoke check, send `App: tenant-test` to `/ready`. The end-to-end check in `test/tenant-isolation.mjs` seeds accounts in both tenants. Run it only on a disposable Compose project with both API services and Nginx on the same Docker network. Pass the file to `node --input-type=module` on stdin inside the Masterland container and set `TENANT_TEST_DATABASE_URL` to the test tenant's runtime connection URL.
 
+## Katla Patla production
+
+Katla Patla uses `https://api.erdapi.com` with `App: katlapatla`, a separate connection pool and role, and the `katlapatla` schema inside `katlapatla_prod`. The shared identity, session, ranking-profile and deletion modules are reused. Its cloud saves and verified puzzle-round replay have a separate game-specific contract. Monthly and annual rankings use UTC calendar boundaries; all-time ranks include every completed, verified round. Replaying a finish request returns the original receipt.
+
+The production-only Compose service and provisioner live in `deploy/katlapatla/`. The provisioner creates only the new database, runtime role, schema and Evopanel application record. The runtime and Evopanel reader use a server-configured schema search path; the reader receives column grants with session hashes excluded. The shared host routes the Katla Patla header to loopback port 4204, while Masterland keeps its existing upstream and legacy host. Use the release-specific image and `erdapi-katlapatla-open` readiness marker. The existing production backup script includes the new database.
+
 ## Masterland data move
 
 1. Keep the Masterland API release and provider configuration aligned with the source. Record the progress generation, OAuth callback URLs, purchase environment, active feature flags and migration version. Transfer required secrets through the target secret store.
