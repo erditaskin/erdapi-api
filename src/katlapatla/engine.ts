@@ -27,7 +27,7 @@ class RoundRandom {
 const multiplier = (layers: number) =>
   layers <= 5 ? [1, 2, 3, 5, 10][layers - 1]! : 10 + 5 * (layers - 5) + (layers - 5) ** 2;
 
-export const replayRound = (seed: number, actions: Action[]) => {
+export const replayRound = (seed: number, actions: Action[], rulesVersion = 2) => {
   const random = new RoundRandom(seed);
   const spawn = (): Piece => ({kind: random.integer(5), layers: 1});
   const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
@@ -44,6 +44,22 @@ export const replayRound = (seed: number, actions: Action[]) => {
       }
       for (let row = rows - 1; row >= 0; row--)
         cells[row * columns + col] = remaining[rows - 1 - row] ?? spawn();
+    }
+    if (rulesVersion < 2 || moves === 0 || cells.some(piece => piece && piece.layers >= 2)) return;
+    for (let i = 0; i < cells.length; i++) {
+      const kind = cells[i]!.kind;
+      if (i % columns < columns - 1 && cells[i + 1]?.kind === kind) return;
+      if (i + columns < cells.length && cells[i + columns]?.kind === kind) return;
+    }
+    // Same deterministic swap as the mobile board, preserving all candies.
+    for (let i = 0; i < cells.length; i++) {
+      const match = cells.findIndex((piece, index) => index > i && piece?.kind === cells[i]!.kind);
+      if (match === -1) continue;
+      const neighbor = i % columns === columns - 1 ? i - 1 : i + 1;
+      const displaced = cells[neighbor]!;
+      cells[neighbor] = cells[match]!;
+      cells[match] = displaced;
+      return;
     }
   };
   const area = (center: number, layers: number) => {
@@ -79,7 +95,7 @@ export const replayRound = (seed: number, actions: Action[]) => {
       continue;
     }
     const center = action.index, root = cells[center];
-    if (!root) throw new ApiError("validation");
+    if (!root || (rulesVersion >= 2 && root.layers < 2)) throw new ApiError("validation");
     moves--;
     const boost = mentorTarget === center ? mentorMultiplier : 1;
     const power = root.layers * boost;

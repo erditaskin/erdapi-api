@@ -49,7 +49,7 @@ export const registerKatlaPatla = (app: App) => {
       await ensureRankingProfile(tx, userID, request.headers["accept-language"]);
       const id = request.body.request_id;
       const seed = randomInt(0, 4294967296);
-      await tx`insert into rounds (id,user_id,seed) values (${id},${userID},${seed}) on conflict (id) do nothing`;
+      await tx`insert into rounds (id,user_id,seed,rules_version) values (${id},${userID},${seed},2) on conflict (id) do nothing`;
       const [round] = await tx`select id,seed from rounds where id=${id} and user_id=${userID}`;
       if (!round) throw new ApiError("conflict");
       return start.parse({id: round.id, seed: Number(round.seed)});
@@ -62,14 +62,14 @@ export const registerKatlaPatla = (app: App) => {
     const {userID} = await requireSession(app, request);
     return app.db.begin(async tx => {
       await ownerLock(tx, userID);
-      const [round] = await tx`select seed,score,highest_blast,fingerprint from rounds where id=${request.params.id} and user_id=${userID} for update`;
+      const [round] = await tx`select seed,score,highest_blast,fingerprint,rules_version from rounds where id=${request.params.id} and user_id=${userID} for update`;
       if (!round) throw new ApiError("not_found");
       const fingerprint = hash(JSON.stringify(request.body.actions));
       if (round.fingerprint !== null) {
         if (round.fingerprint !== fingerprint) throw new ApiError("idempotency_mismatch");
         return result.parse({score: Number(round.score), highestBlast: Number(round.highest_blast)});
       }
-      const verified = replayRound(Number(round.seed), request.body.actions);
+      const verified = replayRound(Number(round.seed), request.body.actions, Number(round.rules_version));
       await tx`update rounds set score=${verified.score},highest_blast=${verified.highestBlast},fingerprint=${fingerprint},completed_at=now() where id=${request.params.id}`;
       return verified;
     });
