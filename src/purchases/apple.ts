@@ -22,7 +22,7 @@ export function purchaseEnvironmentForOrigin(apiURL: string) {
   }
 }
 
-const catalog = new Map(
+const masterlandCatalog = new Map(
   [100, 250, 600, 1500].map((gems) => [
     `com.erditaskin.masterland.gems${gems}`,
     gems,
@@ -33,7 +33,7 @@ const transaction = z.object({
   productId: z.string(),
   appAccountToken: z.uuid(),
   environment: purchaseEnvironment,
-  bundleId: z.literal("com.erditaskin.masterland"),
+  bundleId: z.string(),
   quantity: z.literal(1),
   type: z.literal(Type.CONSUMABLE),
   purchaseDate: z.number().int().min(1).max(8_640_000_000_000_000),
@@ -44,12 +44,14 @@ export const validatePurchase = (
   payload: unknown,
   owner: string,
   environment: z.infer<typeof purchaseEnvironment>,
+  bundleId = "com.erditaskin.masterland",
+  catalog: ReadonlyMap<string, number> = masterlandCatalog,
 ) => {
   const parsed = transaction.safeParse(payload);
-  if (!parsed.success) throw new ApiError("validation");
+  if (!parsed.success || parsed.data.bundleId !== bundleId) throw new ApiError("validation");
   const purchase = parsed.data;
   if (
-    purchase.environment !== environment ||
+    purchase.environment !== environment || purchase.bundleId !== bundleId ||
     purchase.appAccountToken.toLowerCase() !== owner.toLowerCase()
   )
     throw new ApiError("forbidden");
@@ -61,13 +63,15 @@ export const validatePurchase = (
 export const loadPurchaseVerifier = async (
   rootPath: string,
   environment: z.infer<typeof purchaseEnvironment>,
+  bundleId = "com.erditaskin.masterland",
+  appStoreId = 6835346739,
 ) => {
   const root = await readFile(rootPath);
   return new SignedDataVerifier(
     [root],
     true,
     environment,
-    "com.erditaskin.masterland",
-    6835346739,
+    bundleId,
+    appStoreId,
   );
 };

@@ -52,12 +52,12 @@ test("version four stops at the level goal and preserves the verified score", ()
   assert.throws(() => replayRound(123456789,actions,4,2));
   assert.throws(() => replayRound(123456789,actions.slice(0,-1),4,1));
   assert.throws(() => replayRound(123456789,[...actions,{type:"fold",from:0,to:1}],4,1));
-  assert.equal(targetForLevel(1),15000);
-  assert.equal(targetForLevel(2),20500);
-  assert.equal(targetForLevel(10),172500);
-  assert.equal(movesForLevel(10),14);
-  assert.equal(openingSizeForLevel(10),2);
-  for(let level=2;level<=10;level++) assert.ok(targetForLevel(level)>targetForLevel(level-1));
+  assert.equal(targetForLevel(1,4),15000);
+  assert.equal(targetForLevel(2,4),20500);
+  assert.equal(targetForLevel(10,4),172500);
+  assert.equal(movesForLevel(10,4),14);
+  assert.equal(openingSizeForLevel(10,4),2);
+  for(let level=2;level<=10;level++) assert.ok(targetForLevel(level,4)>targetForLevel(level-1,4));
 });
 
 test("version five replays progressive candy rounds from the mobile seeded board", () => {
@@ -76,7 +76,7 @@ test("version five replays progressive candy rounds from the mobile seeded board
     const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
     assert.deepEqual(replayRound(123456789,actions,5,10),{score:12570,highestBlast:6});
   }
-  assert.deepEqual([1,3,6,10].map(candyCountForLevel), [5,6,7,8]);
+  assert.deepEqual([1,3,6,10].map(level=>candyCountForLevel(level,5)), [5,6,7,8]);
 });
 
 test("version six replays sugar god bonuses from mobile rounds", () => {
@@ -100,4 +100,22 @@ test("version six replays sugar god bonuses from mobile rounds", () => {
     const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
     assert.deepEqual(replayRound(123456789,actions,6,10),{score:47505,highestBlast:14});
   }
+});
+
+test("version seven uses gentle progression and keeps legacy rules independent",()=>{
+  assert.deepEqual([1,3,4,10,11,30,31,500].map(level=>movesForLevel(level)),[10,10,13,13,16,16,18,18]);
+  assert.deepEqual([1,4,12,30].map(level=>candyCountForLevel(level)),[5,6,7,8]);
+  assert.equal(targetForLevel(1),12000);
+  assert.equal(targetForLevel(10),22008);
+  assert.equal(targetForLevel(500),30632);
+  assert.equal(openingSizeForLevel(3),5);
+  assert.equal(openingSizeForLevel(4),4);
+  assert.deepEqual(replayRound(123456789,[],7,1,true),{score:0,highestBlast:0});
+  assert.throws(()=>replayRound(123456789,[],7,1));
+});
+
+test("version seven replays a complete mobile game with a blessing and chain",()=>{
+  const sequence=[[0,1],[1],[24,25],[25],[1,7],[25,31],[31],[37],[1,7],[6,7],[7],[21,22],[16,22],[22]];
+  const actions:Action[]=sequence.map(pair=>pair.length===2?{type:"fold",from:pair[0]!,to:pair[1]!}:{type:"blast",index:pair[0]!});
+  assert.deepEqual(replayRound(123456789,actions,7,1),{score:14475,highestBlast:14});
 });

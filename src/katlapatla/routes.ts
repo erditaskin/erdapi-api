@@ -5,6 +5,8 @@ import type { App } from "../http.js";
 import { ensureRankingProfile, registerRankingProfileRoutes } from "../ranking.js";
 import { requireSession } from "../sessions.js";
 import { actionsSchema, replayRound } from "./engine.js";
+import { registerEconomy } from "./economy.js";
+import { registerKatlaMonetization } from "./monetization.js";
 
 const pageSize = 50;
 const period = z.enum(["month", "year", "all"]);
@@ -39,6 +41,8 @@ const asPlayer = (row: Record<string, unknown>) => player.parse({
 
 export const registerKatlaPatla = (app: App) => {
   registerRankingProfileRoutes(app);
+  registerEconomy(app);
+  registerKatlaMonetization(app);
   app.post("/v1/rounds", {
     config: {rateLimit: {max: 20, timeWindow: "1 minute"}},
     schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3),z.literal(4),z.literal(5),z.literal(6)]).default(2), level: z.number().int().min(1).max(1000000000).default(1)}), response: {200: start, ...errors}},
@@ -48,6 +52,9 @@ export const registerKatlaPatla = (app: App) => {
       await ownerLock(tx, userID);
       await ensureRankingProfile(tx, userID, request.headers["accept-language"]);
       const id = request.body.request_id;
+      const [wallet] = await tx`select 1 from player_wallets where user_id=${userID} and exists (select 1 from economy_rounds where user_id=${userID})`;
+      const [issued] = await tx`select id from rounds where id=${id} and user_id=${userID}`;
+      if(wallet && !issued) throw new ApiError("conflict");
       const seed = randomInt(0, 4294967296);
       const rulesVersion = request.body.rules_version;
       const level = rulesVersion >= 4 ? request.body.level : 1;

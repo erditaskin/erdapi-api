@@ -65,7 +65,7 @@ let cached: {
   keys: Map<string, string>;
 } | null = null;
 let loading: Promise<Map<string, string>> | null = null;
-const verifierKeys = async (keyID: string): Promise<Map<string, string>> => {
+export const verifierKeys = async (keyID: string): Promise<Map<string, string>> => {
   if (
     cached &&
     cached.until > Date.now() &&

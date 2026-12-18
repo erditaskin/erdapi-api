@@ -28,33 +28,43 @@ const multiplier = (layers: number) =>
   layers <= 5 ? [1, 2, 3, 5, 10][layers - 1]! : 10 + 5 * (layers - 5) + (layers - 5) ** 2;
 
 // These integer rules match the mobile Board's version-four difficulty curve.
-export const targetForLevel = (level: number) => {
+export const targetForLevel = (level: number, rules = 7) => {
+  if (rules >= 7) {
+    const n = Math.max(0, level - 1);
+    const base = 12000 + 850 * Math.min(n, 9) + 150 * Math.min(Math.max(0, n - 9), 30)
+      + 20 * Math.min(Math.max(0, n - 39), 60) + 5 * Math.max(0, n - 99);
+    return Math.round(Math.min(base, 27500) * (level % 10 === 0 ? 1.12 : 1));
+  }
   const n = Math.max(0, level - 1), firstCity = Math.min(n, 9);
   return 15000 + 4000 * firstCity + 1500 * firstCity * firstCity + Math.max(0, n - 9) * 30000;
 };
-export const movesForLevel = (level: number) => Math.max(12, 18 - Math.floor(Math.max(0, level - 1) / 2));
-export const openingSizeForLevel = (level: number) => Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2));
+export const movesForLevel = (level: number, rules = 7) => rules < 7
+  ? Math.max(12, 18 - Math.floor(Math.max(0, level - 1) / 2))
+  : level <= 3 ? 10 : level <= 10 ? 13 : level <= 30 ? 16 : 18;
+export const openingSizeForLevel = (level: number, rules = 7) => rules < 7
+  ? Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2)) : level <= 3 ? 5 : 4;
 
-const candyUnlockLevels = [1, 1, 1, 1, 1, 3, 6, 10];
-export const candyCountForLevel = (level: number) => candyUnlockLevels.filter(unlock => unlock <= level).length;
+const candyUnlockLevels = (rules: number) => rules < 7 ? [1,1,1,1,1,3,6,10] : [1,1,1,1,1,4,12,30];
+export const candyCountForLevel = (level: number, rules = 7) => candyUnlockLevels(rules).filter(unlock => unlock <= level).length;
 
-export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1) => {
+export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false) => {
   const random = new RoundRandom(seed);
-  const candyCount = rulesVersion >= 5 ? candyCountForLevel(level) : 5;
+  const candyCount = rulesVersion >= 5 ? candyCountForLevel(level, rulesVersion) : 5;
   const spawn = (): Piece => ({
     kind: candyCount > 5 ? Math.floor(random.decimal() * candyCount) : random.integer(candyCount),
     layers: 1,
   });
   const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
   const opening = [14, 15, 21, 16, 27];
-  for (const i of opening.slice(0, rulesVersion >= 4 ? openingSizeForLevel(level) : opening.length)) cells[i] = {kind: 4, layers: 1};
-  if (rulesVersion >= 5 && level > 1 && candyUnlockLevels.includes(level)) {
+  for (const i of opening.slice(0, rulesVersion >= 4 ? openingSizeForLevel(level, rulesVersion) : opening.length)) cells[i] = {kind: 4, layers: 1};
+  if (rulesVersion >= 5 && level > 1 && candyUnlockLevels(rulesVersion).includes(level)) {
     cells[0] = {kind: candyCount - 1, layers: 1};
     cells[1] = {kind: candyCount - 1, layers: 1};
   }
-  let moves = rulesVersion >= 4 ? movesForLevel(level) : 18;
-  let score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = 4;
-  const ended = () => moves === 0 || (rulesVersion >= 4 && score >= targetForLevel(level));
+  let moves = rulesVersion >= 4 ? movesForLevel(level, rulesVersion) : 18;
+  const bonusInterval = rulesVersion < 7 ? 4 : level <= 3 ? 2 : level <= 10 ? 3 : 4;
+  let score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = bonusInterval;
+  const ended = () => moves === 0 || (rulesVersion >= 4 && score >= targetForLevel(level, rulesVersion));
   let mentorTarget: number | null = null, mentorMultiplier = 1, mentorAppeared = false;
   const clearMentor = () => { mentorTarget = null; mentorMultiplier = 1; };
   const canFold = (from: number, to: number) => {
@@ -76,12 +86,15 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     let bonus: number;
     if (rulesVersion >= 6) {
       const roll = random.integer(100);
-      bonus = roll < 50 ? 2 : roll < 75 ? 3 : roll < 90 ? 4 : roll < 97 ? 5 : 6;
+      const thresholds = rulesVersion < 7 ? [50,75,90,97]
+        : level <= 3 ? [20,45,70,90] : level <= 10 ? [30,60,80,95]
+        : level <= 30 ? [40,65,85,95] : [50,75,90,97];
+      bonus = 2 + thresholds.filter(cutoff => roll >= cutoff).length;
     } else {
       bonus = random.integer(4) === 0 ? 3 : 2;
     }
     cells[index] = {kind: cells[index]!.kind,layers:1,foldBonus:bonus};
-    nextBonusAction = actionCount + 4 + random.integer(3);
+    nextBonusAction = actionCount + bonusInterval + random.integer(3);
   };
   const ensurePlayable = () => {
     if (rulesVersion < 2 || ended() || cells.some(piece => piece && piece.layers >= 2)) return;
@@ -180,6 +193,6 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     }
     refill();
   }
-  if (!ended() || !Number.isSafeInteger(score) || score <= 0) throw new ApiError("validation");
+  if ((!abandoned && (!ended() || score <= 0)) || !Number.isSafeInteger(score)) throw new ApiError("validation");
   return {score, highestBlast};
 };

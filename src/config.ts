@@ -80,6 +80,11 @@ const schema = z.object({
   ADMOB_PRODUCER_REWARDED_UNIT_ID: z
     .string()
     .default("ca-app-pub-2972187520207492/2798328693"),
+  KATLA_APP_STORE_ID: z.coerce.number().int().positive().optional(),
+  KATLA_ADMOB_IOS_LIFE_UNIT: z.string().default(""),
+  KATLA_ADMOB_IOS_DIAMOND_UNIT: z.string().default(""),
+  KATLA_ADMOB_ANDROID_LIFE_UNIT: z.string().default(""),
+  KATLA_ADMOB_ANDROID_DIAMOND_UNIT: z.string().default(""),
   ACCOUNT_DELETION_ENABLED: flag,
 });
 export type Config = z.infer<typeof schema> & {

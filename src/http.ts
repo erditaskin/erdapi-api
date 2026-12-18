@@ -147,7 +147,7 @@ export const buildApp = async (
       .header("cache-control", "no-store");
     if (
       (request.headers.app !== undefined ||
-        (config.APP_TENANT === "katlapatla" && !["/health", "/ready"].includes(request.url.split("?")[0]!) && !request.url.startsWith(config.tenant.callbackPrefix + "/"))) &&
+        (config.APP_TENANT === "katlapatla" && !["/health", "/ready"].includes(request.url.split("?")[0]!) && !request.url.startsWith(config.tenant.callbackPrefix + "/") && !request.url.startsWith("/v1/tenants/katlapatla/admob/ssv") && !request.url.startsWith("/v1/tenants/katlapatla/apple/notifications"))) &&
       request.headers.app !== config.APP_TENANT
     )
       throw new ApiError("validation");
