@@ -15,6 +15,15 @@ const tenants = {
     facebookAppID: "999025329335282",
     headerPrefix: "x-masterland",
   },
+  katlapatla: {
+    databasePrefix: "katlapatla_",
+    callbackPrefix: "/v1/tenants/katlapatla/auth",
+    nativeCallback: "katlapatla://auth/callback",
+    appleClientID: "com.erditaskin.kpMobile",
+    appleTeamID: "",
+    facebookAppID: "",
+    headerPrefix: "x-erdapi",
+  },
   "tenant-test": {
     databasePrefix: "tenant_test_",
     callbackPrefix: "/v1/tenants/tenant-test/auth",
@@ -27,7 +36,7 @@ const tenants = {
 } as const;
 
 const schema = z.object({
-  APP_TENANT: z.enum(["masterland", "tenant-test"]).default("masterland"),
+  APP_TENANT: z.enum(["masterland", "tenant-test", "katlapatla"]).default("masterland"),
   NODE_ENV: z.enum(["local", "test", "production"]).default("local"),
   HOST: z.string().default("127.0.0.1"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4200),

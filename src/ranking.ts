@@ -113,6 +113,10 @@ export const registerRanking = (app: App) => {
       players: rows.filter((row) => Math.floor((Number(row.rank) - 1)/pageSize) === page).map(asPlayer) };
   });
 
+  registerRankingProfileRoutes(app);
+};
+
+export const registerRankingProfileRoutes = (app: App) => {
   app.post("/v1/ranking/reports", {
     config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
     schema: { body: z.strictObject({ player: z.number().int().positive().max(2147483647), revision: z.number().int().nonnegative().max(2147483647) }) },

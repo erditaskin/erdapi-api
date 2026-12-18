@@ -8,6 +8,7 @@ export const connect = (config: Config) =>
     connection: {
       statement_timeout: 15000,
       application_name: `erdapi-${config.APP_TENANT}`,
+      ...(config.APP_TENANT === "katlapatla" ? { search_path: "katlapatla, pg_catalog" } : {}),
     },
     onnotice: () => {},
   });

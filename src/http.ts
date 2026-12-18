@@ -30,6 +30,7 @@ import { registerPurchases } from "./purchases/routes.js";
 import { registerRewards } from "./rewards/routes.js";
 import { registerAppConfig } from "./app-config.js";
 import { registerDeletion } from "./deletion.js";
+import { registerKatlaPatla } from "./katlapatla/routes.js";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -145,7 +146,8 @@ export const buildApp = async (
       .header("x-request-id", request.id)
       .header("cache-control", "no-store");
     if (
-      request.headers.app !== undefined &&
+      (request.headers.app !== undefined ||
+        (config.APP_TENANT === "katlapatla" && !["/health", "/ready"].includes(request.url.split("?")[0]!) && !request.url.startsWith(config.tenant.callbackPrefix + "/"))) &&
       request.headers.app !== config.APP_TENANT
     )
       throw new ApiError("validation");
@@ -217,8 +219,14 @@ export const buildApp = async (
       throw new ApiError("generation_mismatch");
   });
   const isMasterland = config.APP_TENANT === "masterland";
-  registerAuth(app, isMasterland ? ensureRankingProfile : undefined);
-  registerCloud(app);
+  const isKatlaPatla = config.APP_TENANT === "katlapatla";
+  registerAuth(app, isMasterland || isKatlaPatla ? ensureRankingProfile : undefined);
+  if (isKatlaPatla) {
+    registerKatlaPatla(app);
+    registerDeletion(app);
+  } else {
+    registerCloud(app);
+  }
   registerAppConfig(app);
   if (isMasterland) {
     registerRanking(app);

@@ -1,0 +1,112 @@
+import { z } from "zod";
+import { ApiError } from "../core.js";
+
+const columns = 6;
+const rows = 8;
+const cellsCount = columns * rows;
+
+const index = z.number().int().min(0).max(cellsCount - 1);
+export const actionSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("fold"), from: index, to: index }),
+  z.strictObject({ type: z.literal("blast"), index }),
+]);
+export const actionsSchema = z.array(actionSchema).min(18).max(4096);
+export type Action = z.infer<typeof actionSchema>;
+type Piece = { kind: number; layers: number };
+
+class RoundRandom {
+  constructor(private state: number) {}
+  private next() {
+    this.state = (Math.imul(this.state, 1664525) + 1013904223) >>> 0;
+    return this.state;
+  }
+  integer(max: number) { return this.next() % max; }
+  decimal() { return this.next() / 4294967296; }
+}
+
+const multiplier = (layers: number) =>
+  layers <= 5 ? [1, 2, 3, 5, 10][layers - 1]! : 10 + 5 * (layers - 5) + (layers - 5) ** 2;
+
+export const replayRound = (seed: number, actions: Action[]) => {
+  const random = new RoundRandom(seed);
+  const spawn = (): Piece => ({kind: random.integer(5), layers: 1});
+  const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
+  for (const i of [14, 15, 16, 21, 27]) cells[i] = {kind: 4, layers: 1};
+  let moves = 18, score = 0, highestBlast = 0;
+  let mentorTarget: number | null = null, mentorMultiplier = 1, mentorAppeared = false;
+  const clearMentor = () => { mentorTarget = null; mentorMultiplier = 1; };
+  const refill = () => {
+    for (let col = 0; col < columns; col++) {
+      const remaining: Piece[] = [];
+      for (let row = rows - 1; row >= 0; row--) {
+        const piece = cells[row * columns + col];
+        if (piece) remaining.push(piece);
+      }
+      for (let row = rows - 1; row >= 0; row--)
+        cells[row * columns + col] = remaining[rows - 1 - row] ?? spawn();
+    }
+  };
+  const area = (center: number, layers: number) => {
+    const row = Math.floor(center / columns), col = center % columns;
+    return Array.from({length: cellsCount}, (_, i) => i).filter(i => {
+      const dy = Math.abs(Math.floor(i / columns) - row), dx = Math.abs(i % columns - col);
+      if (layers === 1) return i === center;
+      if (layers === 2) return dy + dx <= 1;
+      if (layers === 3) return dy <= 1 && dx <= 1;
+      if (layers === 4) return dy + dx <= 2;
+      if (layers <= 6) return dy <= 2 && dx <= 2;
+      if (layers <= 9) return dy <= 3 && dx <= 3;
+      return true;
+    });
+  };
+  for (const action of actions) {
+    if (moves === 0) throw new ApiError("validation");
+    if (action.type === "fold") {
+      const {from, to} = action;
+      const a = cells[from], b = cells[to];
+      const adjacent = Math.abs(Math.floor(from / columns) - Math.floor(to / columns)) +
+        Math.abs(from % columns - to % columns) === 1;
+      if (!a || !b || a.kind !== b.kind || !adjacent) throw new ApiError("validation");
+      clearMentor();
+      const layer = a.layers + b.layers;
+      cells[to] = {kind: b.kind, layers: layer};
+      if (layer >= 3 && (!mentorAppeared || random.decimal() < .25)) {
+        mentorAppeared = true;
+        mentorTarget = to;
+        mentorMultiplier = random.decimal() < .15 ? 3 : 2;
+      }
+      cells[from] = spawn();
+      continue;
+    }
+    const center = action.index, root = cells[center];
+    if (!root) throw new ApiError("validation");
+    moves--;
+    const boost = mentorTarget === center ? mentorMultiplier : 1;
+    const power = root.layers * boost;
+    const impact = root.layers >= 10 ? root.layers : Math.min(root.layers <= 5 ? 6 : 9, root.layers + boost - 1);
+    clearMentor();
+    const queue = [{origin: center, piece: {kind: root.kind, layers: power}}];
+    const scheduled = new Set([center]);
+    for (let step = 0; step < queue.length; step++) {
+      const {origin, piece} = queue[step]!;
+      let base = 0;
+      for (const i of area(origin, origin === center ? impact : piece.layers)) {
+        const hit = cells[i];
+        if (!hit) continue;
+        base += 30 + (hit.layers - 1) * 45;
+        cells[i] = null;
+        if (hit.layers > 1 && !scheduled.has(i)) {
+          scheduled.add(i);
+          queue.push({origin: i, piece: hit});
+        }
+      }
+      highestBlast = Math.max(highestBlast, piece.layers);
+      const stack = origin === center ? root : piece;
+      const bonus = 1 + random.integer(Math.min(5, 1 + Math.floor(piece.layers / 3)));
+      score += base + (30 + (stack.layers - 1) * 45) * (multiplier(stack.layers) * bonus - 1);
+    }
+    refill();
+  }
+  if (moves !== 0 || !Number.isSafeInteger(score) || score <= 0) throw new ApiError("validation");
+  return {score, highestBlast};
+};

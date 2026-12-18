@@ -1,0 +1,26 @@
+name: erdapi-katlapatla
+services:
+  api:
+    image: ${KATLA_IMAGE:?Set the versioned Katla Patla API image}
+    env_file: /opt/erdapi/katlapatla/api.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=64
+      RELEASE_ID: ${KATLA_RELEASE:-unconfigured}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+    ports: ["127.0.0.1:4204:4200"]
+    networks: [edge, data]
+    mem_limit: 128m
+networks:
+  edge:
+    external: true
+    name: erdapi-prod_edge
+  data:
+    external: true
+    name: erdapi-prod_data
