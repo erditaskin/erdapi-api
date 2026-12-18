@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, type Action } from "../src/katlapatla/engine.js";
+import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, type Action } from "../src/katlapatla/engine.js";
 import { parseConfig } from "../src/config.js";
 
 test("Previously issued version one rounds retain their original replay rules", () => {
@@ -58,4 +58,23 @@ test("version four stops at the level goal and preserves the verified score", ()
   assert.equal(movesForLevel(10),14);
   assert.equal(openingSizeForLevel(10),2);
   for(let level=2;level<=10;level++) assert.ok(targetForLevel(level)>targetForLevel(level-1));
+});
+
+test("version five replays progressive candy rounds from the mobile seeded board", () => {
+  {
+    const sequence = [[0,1],[1],[6,12],[12,13],[13],[33,34],[34],[0,1],[1],[12,18],[18],[4,5],[4,5],[5],[8,9],[9],[1,2],[2],[8,9],[9],[38,44],[44],[9,10],[10,16],[15,16],[16,17],[17,23],[23],[24,30],[30,31],[31,37],[37],[36,42],[42,43],[42,43],[43],[1,2],[2],[2,3],[27,28],[28,29],[23,29],[29]];
+    const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+    assert.deepEqual(replayRound(123456789,actions,5,3),{score:31545,highestBlast:10});
+  }
+  {
+    const sequence = [[0,1],[1],[0,6],[6,7],[7,8],[7,8],[8],[3,9],[9],[39,40],[40,46],[46],[1,2],[37,43],[43],[14],[5,11],[44,45],[45],[17],[3,9],[8,9],[9],[24,25],[25,26],[25,26],[26],[5,11],[11],[10,16],[15,16],[15,16],[16],[12,18],[12,18],[18],[15,21],[21],[6,7],[7,13],[13],[2,8],[7,8],[8]];
+    const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+    assert.deepEqual(replayRound(123456789,actions,5,6),{score:20085,highestBlast:10});
+  }
+  {
+    const sequence = [[0,1],[1],[0,6],[6,12],[12,13],[13],[0,1],[0,1],[1],[5,11],[11],[4,5],[5,11],[11,17],[17],[8,9],[9],[1,2],[2],[3,4],[4],[8,14],[14,15],[15,16],[15,16],[16,17],[17],[37,43],[37,43],[43],[0,6],[6,7],[7],[40,46],[46],[1,2],[2],[14,15],[15]];
+    const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+    assert.deepEqual(replayRound(123456789,actions,5,10),{score:12570,highestBlast:6});
+  }
+  assert.deepEqual([1,3,6,10].map(candyCountForLevel), [5,6,7,8]);
 });

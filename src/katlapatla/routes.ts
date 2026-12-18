@@ -16,14 +16,14 @@ const player = z.object({
 const start = z.object({id: z.uuid(), seed: z.number().int().nonnegative()});
 const result = z.object({score: z.number().int().positive(), highestBlast: z.number().int().positive()});
 const card = z.strictObject({
-  kind: z.number().int().min(0).max(4),
+  kind: z.number().int().min(0).max(7),
   tier: z.number().int().min(0).max(2),
   openedAt: z.iso.datetime({offset: true}),
 });
 const save = z.strictObject({
   coins: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   level: z.number().int().positive().max(1000000000),
-  cards: z.array(card).max(15).refine(cards => new Set(cards.map(c => c.kind * 3 + c.tier)).size === cards.length),
+  cards: z.array(card).max(24).refine(cards => new Set(cards.map(c => c.kind * 3 + c.tier)).size === cards.length),
   records: z.array(z.strictObject({score: z.number().int().nonnegative(), layers: z.number().int().nonnegative()})).max(10),
 });
 const cloudRow = z.object({
@@ -41,7 +41,7 @@ export const registerKatlaPatla = (app: App) => {
   registerRankingProfileRoutes(app);
   app.post("/v1/rounds", {
     config: {rateLimit: {max: 20, timeWindow: "1 minute"}},
-    schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3),z.literal(4)]).default(2), level: z.number().int().min(1).max(1000000000).default(1)}), response: {200: start, ...errors}},
+    schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3),z.literal(4),z.literal(5)]).default(2), level: z.number().int().min(1).max(1000000000).default(1)}), response: {200: start, ...errors}},
   }, async request => {
     const {userID} = await requireSession(app, request);
     return app.db.begin(async tx => {

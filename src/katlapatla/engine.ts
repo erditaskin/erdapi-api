@@ -35,12 +35,23 @@ export const targetForLevel = (level: number) => {
 export const movesForLevel = (level: number) => Math.max(12, 18 - Math.floor(Math.max(0, level - 1) / 2));
 export const openingSizeForLevel = (level: number) => Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2));
 
+const candyUnlockLevels = [1, 1, 1, 1, 1, 3, 6, 10];
+export const candyCountForLevel = (level: number) => candyUnlockLevels.filter(unlock => unlock <= level).length;
+
 export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1) => {
   const random = new RoundRandom(seed);
-  const spawn = (): Piece => ({kind: random.integer(5), layers: 1});
+  const candyCount = rulesVersion >= 5 ? candyCountForLevel(level) : 5;
+  const spawn = (): Piece => ({
+    kind: candyCount > 5 ? Math.floor(random.decimal() * candyCount) : random.integer(candyCount),
+    layers: 1,
+  });
   const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
   const opening = [14, 15, 21, 16, 27];
   for (const i of opening.slice(0, rulesVersion >= 4 ? openingSizeForLevel(level) : opening.length)) cells[i] = {kind: 4, layers: 1};
+  if (rulesVersion >= 5 && level > 1 && candyUnlockLevels.includes(level)) {
+    cells[0] = {kind: candyCount - 1, layers: 1};
+    cells[1] = {kind: candyCount - 1, layers: 1};
+  }
   let moves = rulesVersion >= 4 ? movesForLevel(level) : 18;
   let score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = 4;
   const ended = () => moves === 0 || (rulesVersion >= 4 && score >= targetForLevel(level));
