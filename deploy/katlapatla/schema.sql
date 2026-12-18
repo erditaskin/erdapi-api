@@ -41,13 +41,15 @@ CREATE TABLE IF NOT EXISTS ranking_name_notices (
 );
 CREATE TABLE IF NOT EXISTS rounds (
   id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES ranking_profiles(user_id) ON DELETE CASCADE,
-  seed bigint NOT NULL CHECK(seed BETWEEN 0 AND 4294967295), rules_version smallint NOT NULL DEFAULT 2 CHECK(rules_version IN (1,2)), created_at timestamptz NOT NULL DEFAULT now(),
+  seed bigint NOT NULL CHECK(seed BETWEEN 0 AND 4294967295), rules_version smallint NOT NULL DEFAULT 3 CHECK(rules_version IN (1,2,3)), created_at timestamptz NOT NULL DEFAULT now(),
   score bigint CHECK(score>0), highest_blast integer CHECK(highest_blast>0),fingerprint text,completed_at timestamptz,
   CHECK((completed_at IS NULL AND score IS NULL AND highest_blast IS NULL AND fingerprint IS NULL)
     OR (completed_at IS NOT NULL AND score IS NOT NULL AND highest_blast IS NOT NULL AND fingerprint IS NOT NULL))
 );
-ALTER TABLE rounds ADD COLUMN IF NOT EXISTS rules_version smallint NOT NULL DEFAULT 1 CHECK(rules_version IN (1,2));
-ALTER TABLE rounds ALTER COLUMN rules_version SET DEFAULT 2;
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS rules_version smallint NOT NULL DEFAULT 1;
+ALTER TABLE rounds DROP CONSTRAINT IF EXISTS rounds_rules_version_check;
+ALTER TABLE rounds ADD CONSTRAINT rounds_rules_version_check CHECK(rules_version IN (1,2,3));
+ALTER TABLE rounds ALTER COLUMN rules_version SET DEFAULT 3;
 CREATE INDEX IF NOT EXISTS completed_rounds_owner_date ON rounds(user_id,completed_at) INCLUDE(score) WHERE completed_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS game_saves (user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,revision bigint NOT NULL CHECK(revision>0),payload jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS game_save_receipts (user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,request_id uuid NOT NULL,fingerprint text NOT NULL,revision bigint NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,request_id));

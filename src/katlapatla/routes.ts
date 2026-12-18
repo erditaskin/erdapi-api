@@ -41,7 +41,7 @@ export const registerKatlaPatla = (app: App) => {
   registerRankingProfileRoutes(app);
   app.post("/v1/rounds", {
     config: {rateLimit: {max: 20, timeWindow: "1 minute"}},
-    schema: {body: z.strictObject({request_id: z.uuid()}), response: {200: start, ...errors}},
+    schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3)]).default(2)}), response: {200: start, ...errors}},
   }, async request => {
     const {userID} = await requireSession(app, request);
     return app.db.begin(async tx => {
@@ -49,7 +49,7 @@ export const registerKatlaPatla = (app: App) => {
       await ensureRankingProfile(tx, userID, request.headers["accept-language"]);
       const id = request.body.request_id;
       const seed = randomInt(0, 4294967296);
-      await tx`insert into rounds (id,user_id,seed,rules_version) values (${id},${userID},${seed},2) on conflict (id) do nothing`;
+      await tx`insert into rounds (id,user_id,seed,rules_version) values (${id},${userID},${seed},${request.body.rules_version}) on conflict (id) do nothing`;
       const [round] = await tx`select id,seed from rounds where id=${id} and user_id=${userID}`;
       if (!round) throw new ApiError("conflict");
       return start.parse({id: round.id, seed: Number(round.seed)});

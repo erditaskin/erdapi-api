@@ -12,7 +12,7 @@ export const actionSchema = z.discriminatedUnion("type", [
 ]);
 export const actionsSchema = z.array(actionSchema).min(18).max(4096);
 export type Action = z.infer<typeof actionSchema>;
-type Piece = { kind: number; layers: number };
+type Piece = { kind: number; layers: number; foldBonus?: number };
 
 class RoundRandom {
   constructor(private state: number) {}
@@ -27,29 +27,39 @@ class RoundRandom {
 const multiplier = (layers: number) =>
   layers <= 5 ? [1, 2, 3, 5, 10][layers - 1]! : 10 + 5 * (layers - 5) + (layers - 5) ** 2;
 
-export const replayRound = (seed: number, actions: Action[], rulesVersion = 2) => {
+export const replayRound = (seed: number, actions: Action[], rulesVersion = 3) => {
   const random = new RoundRandom(seed);
   const spawn = (): Piece => ({kind: random.integer(5), layers: 1});
   const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
   for (const i of [14, 15, 16, 21, 27]) cells[i] = {kind: 4, layers: 1};
-  let moves = 18, score = 0, highestBlast = 0;
+  let moves = 18, score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = 4;
   let mentorTarget: number | null = null, mentorMultiplier = 1, mentorAppeared = false;
   const clearMentor = () => { mentorTarget = null; mentorMultiplier = 1; };
-  const refill = () => {
-    for (let col = 0; col < columns; col++) {
-      const remaining: Piece[] = [];
-      for (let row = rows - 1; row >= 0; row--) {
-        const piece = cells[row * columns + col];
-        if (piece) remaining.push(piece);
-      }
-      for (let row = rows - 1; row >= 0; row--)
-        cells[row * columns + col] = remaining[rows - 1 - row] ?? spawn();
-    }
+  const canFold = (from: number, to: number) => {
+    const a = cells[from], b = cells[to];
+    return moves > 0 && !!a && !!b && a.kind === b.kind &&
+      Math.abs(Math.floor(from / columns) - Math.floor(to / columns)) + Math.abs(from % columns - to % columns) === 1;
+  };
+  const maybeMarkCandy = () => {
+    if (rulesVersion < 3 || moves === 0 || actionCount < nextBonusAction || cells.some(piece => (piece?.foldBonus ?? 1) > 1)) return;
+    const candidates = cells.flatMap((piece, i) =>
+      piece?.layers === 1 && (
+        (i % columns > 0 && canFold(i,i-1)) ||
+        (i % columns < columns-1 && canFold(i,i+1)) ||
+        (i >= columns && canFold(i,i-columns)) ||
+        (i+columns < cells.length && canFold(i,i+columns))
+      ) ? [i] : []);
+    if (candidates.length === 0) return;
+    const index = candidates[random.integer(candidates.length)]!;
+    const bonus = random.integer(4) === 0 ? 3 : 2;
+    cells[index] = {kind: cells[index]!.kind,layers:1,foldBonus:bonus};
+    nextBonusAction = actionCount + 4 + random.integer(3);
+  };
+  const ensurePlayable = () => {
     if (rulesVersion < 2 || moves === 0 || cells.some(piece => piece && piece.layers >= 2)) return;
     for (let i = 0; i < cells.length; i++) {
-      const kind = cells[i]!.kind;
-      if (i % columns < columns - 1 && cells[i + 1]?.kind === kind) return;
-      if (i + columns < cells.length && cells[i + columns]?.kind === kind) return;
+      if (i % columns < columns - 1 && canFold(i,i+1)) return;
+      if (i + columns < cells.length && canFold(i,i+columns)) return;
     }
     // Same deterministic swap as the mobile board, preserving all candies.
     for (let i = 0; i < cells.length; i++) {
@@ -61,6 +71,19 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 2) =
       cells[match] = displaced;
       return;
     }
+  };
+  const refill = () => {
+    for (let col = 0; col < columns; col++) {
+      const remaining: Piece[] = [];
+      for (let row = rows - 1; row >= 0; row--) {
+        const piece = cells[row * columns + col];
+        if (piece) remaining.push(piece);
+      }
+      for (let row = rows - 1; row >= 0; row--)
+        cells[row * columns + col] = remaining[rows - 1 - row] ?? spawn();
+    }
+    ensurePlayable();
+    maybeMarkCandy();
   };
   const area = (center: number, layers: number) => {
     const row = Math.floor(center / columns), col = center % columns;
@@ -77,6 +100,7 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 2) =
   };
   for (const action of actions) {
     if (moves === 0) throw new ApiError("validation");
+    actionCount++;
     if (action.type === "fold") {
       const {from, to} = action;
       const a = cells[from], b = cells[to];
@@ -84,7 +108,7 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 2) =
         Math.abs(from % columns - to % columns) === 1;
       if (!a || !b || a.kind !== b.kind || !adjacent) throw new ApiError("validation");
       clearMentor();
-      const layer = a.layers + b.layers;
+      const layer = a.layers * (a.foldBonus ?? 1) + b.layers * (b.foldBonus ?? 1);
       cells[to] = {kind: b.kind, layers: layer};
       if (layer >= 3 && (!mentorAppeared || random.decimal() < .25)) {
         mentorAppeared = true;
@@ -92,6 +116,7 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 2) =
         mentorMultiplier = random.decimal() < .15 ? 3 : 2;
       }
       cells[from] = spawn();
+      maybeMarkCandy();
       continue;
     }
     const center = action.index, root = cells[center];
@@ -118,7 +143,11 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 2) =
       }
       highestBlast = Math.max(highestBlast, piece.layers);
       const stack = origin === center ? root : piece;
-      const bonus = 1 + random.integer(Math.min(5, 1 + Math.floor(piece.layers / 3)));
+      const boosted = origin === center && power > root.layers;
+      const bonusMax = rulesVersion >= 3
+        ? Math.min(5, 1 + Math.floor(stack.layers / 3) + (boosted ? 1 : 0))
+        : Math.min(5, 1 + Math.floor(piece.layers / 3));
+      const bonus = 1 + random.integer(bonusMax);
       score += base + (30 + (stack.layers - 1) * 45) * (multiplier(stack.layers) * bonus - 1);
     }
     refill();
