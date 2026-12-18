@@ -84,6 +84,14 @@ export const registerDeletion = (app: App) => {
         await tx`delete from game_save_receipts where user_id=${session.userID}`;
         await tx`delete from game_save_history where user_id=${session.userID}`;
         await tx`delete from game_saves where user_id=${session.userID}`;
+        if (app.config.APP_TENANT === "katlapatla") {
+          await tx`delete from economy_ad_intents where user_id=${session.userID}`;
+          await tx`delete from economy_purchases where user_id=${session.userID}`;
+          await tx`delete from economy_rounds where user_id=${session.userID}`;
+          await tx`delete from round_streams where user_id=${session.userID}`;
+          await tx`delete from wallet_transactions where user_id=${session.userID}`;
+          await tx`delete from player_wallets where user_id=${session.userID}`;
+        }
         await tx`delete from ranking_profiles where user_id=${session.userID}`;
         await tx`update users set deleted=true,status='deleting',email=null,provider_email=null,full_name=null,guest_request_hash=null where id=${session.userID}`;
       });
