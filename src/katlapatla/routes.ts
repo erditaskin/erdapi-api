@@ -41,7 +41,7 @@ export const registerKatlaPatla = (app: App) => {
   registerRankingProfileRoutes(app);
   app.post("/v1/rounds", {
     config: {rateLimit: {max: 20, timeWindow: "1 minute"}},
-    schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3),z.literal(4),z.literal(5)]).default(2), level: z.number().int().min(1).max(1000000000).default(1)}), response: {200: start, ...errors}},
+    schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3),z.literal(4),z.literal(5),z.literal(6)]).default(2), level: z.number().int().min(1).max(1000000000).default(1)}), response: {200: start, ...errors}},
   }, async request => {
     const {userID} = await requireSession(app, request);
     return app.db.begin(async tx => {

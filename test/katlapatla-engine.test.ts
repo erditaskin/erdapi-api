@@ -78,3 +78,26 @@ test("version five replays progressive candy rounds from the mobile seeded board
   }
   assert.deepEqual([1,3,6,10].map(candyCountForLevel), [5,6,7,8]);
 });
+
+test("version six replays sugar god bonuses from mobile rounds", () => {
+  {
+    const sequence = [[0,1],[1],[2,3],[2,3],[10,11],[11],[1,2],[1,2],[2,8],[8],[1,2],[2],[2,3],[3],[4,5],[24,30],[24,30],[30,36],[36,37],[37]];
+    const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+    assert.deepEqual(replayRound(123456789,actions,6,1),{score:47850,highestBlast:8});
+  }
+  {
+    const sequence = [[0,1],[1],[6,12],[12,13],[33,34],[33,34],[34]];
+    const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+    assert.deepEqual(replayRound(123456789,actions,6,3),{score:30390,highestBlast:14});
+  }
+  {
+    const sequence = [[0,1],[1],[0,6],[6,7],[14,15],[15,21],[21],[0,1],[1],[16,22],[22],[1,2],[2],[6,12],[6,12],[12],[8,9],[8,9],[9],[12,13],[12,13],[13],[4,5],[4,5],[13,14],[13,14],[14,20],[20],[6,7],[7,13],[13],[0,1],[1],[1,2],[2],[7,13],[27,28],[28],[13],[2,3],[3,4],[18,19],[19],[4]];
+    const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+    assert.deepEqual(replayRound(123456789,actions,6,6),{score:63975,highestBlast:14});
+  }
+  {
+    const sequence = [[0,1],[1],[0,6],[6,12],[15,21],[20,21],[21],[0,1],[1],[27,33],[27,33],[33,39],[39],[6,12],[12],[14,20],[20],[3,9],[9],[6,7],[7],[14,15],[15,16],[16],[9,10],[10],[8,9],[18,19],[19,20],[20],[26,27],[26,27],[27],[1,2],[1,2],[2,3],[3],[34,40],[40]];
+    const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+    assert.deepEqual(replayRound(123456789,actions,6,10),{score:47505,highestBlast:14});
+  }
+});

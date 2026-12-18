@@ -73,7 +73,13 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
       ) ? [i] : []);
     if (candidates.length === 0) return;
     const index = candidates[random.integer(candidates.length)]!;
-    const bonus = random.integer(4) === 0 ? 3 : 2;
+    let bonus: number;
+    if (rulesVersion >= 6) {
+      const roll = random.integer(100);
+      bonus = roll < 50 ? 2 : roll < 75 ? 3 : roll < 90 ? 4 : roll < 97 ? 5 : 6;
+    } else {
+      bonus = random.integer(4) === 0 ? 3 : 2;
+    }
     cells[index] = {kind: cells[index]!.kind,layers:1,foldBonus:bonus};
     nextBonusAction = actionCount + 4 + random.integer(3);
   };
