@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replayRound, type Action } from "../src/katlapatla/engine.js";
+import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, type Action } from "../src/katlapatla/engine.js";
 import { parseConfig } from "../src/config.js";
 
 test("Previously issued version one rounds retain their original replay rules", () => {
@@ -41,4 +41,21 @@ test("version three reproduces the mobile bonus candy and balanced scoring run",
     actions.push({type:"fold",from,to},{type:"blast",index:to});
   }
   assert.deepEqual(replayRound(123456789,actions,3),{score:6510,highestBlast:6});
+});
+
+
+test("version four stops at the level goal and preserves the verified score", () => {
+  const sequence = [[0,1],[1],[2,3],[2,3],[3,9],[9],[2,8],[7,8],[8,14],[14],[32,38],[37,38],[38],[0,1],[1,2],[2],[30,36],[36],[20,26],[26],[2,3],[3,9],[3,9],[9],[24,25],[25,31],[31],[6,12],[12],[30,36],[30,36],[36],[9,15],[46,47],[47],[21,27],[27],[41,47],[41,47],[47]];
+  const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+  assert.deepEqual(replayRound(123456789,actions,4,1), {score:20370,highestBlast:10});
+  assert.throws(() => replayRound(123456789,actions,3));
+  assert.throws(() => replayRound(123456789,actions,4,2));
+  assert.throws(() => replayRound(123456789,actions.slice(0,-1),4,1));
+  assert.throws(() => replayRound(123456789,[...actions,{type:"fold",from:0,to:1}],4,1));
+  assert.equal(targetForLevel(1),15000);
+  assert.equal(targetForLevel(2),20500);
+  assert.equal(targetForLevel(10),172500);
+  assert.equal(movesForLevel(10),14);
+  assert.equal(openingSizeForLevel(10),2);
+  for(let level=2;level<=10;level++) assert.ok(targetForLevel(level)>targetForLevel(level-1));
 });

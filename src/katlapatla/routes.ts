@@ -41,7 +41,7 @@ export const registerKatlaPatla = (app: App) => {
   registerRankingProfileRoutes(app);
   app.post("/v1/rounds", {
     config: {rateLimit: {max: 20, timeWindow: "1 minute"}},
-    schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3)]).default(2)}), response: {200: start, ...errors}},
+    schema: {body: z.strictObject({request_id: z.uuid(), rules_version: z.union([z.literal(2),z.literal(3),z.literal(4)]).default(2), level: z.number().int().min(1).max(1000000000).default(1)}), response: {200: start, ...errors}},
   }, async request => {
     const {userID} = await requireSession(app, request);
     return app.db.begin(async tx => {
@@ -49,9 +49,11 @@ export const registerKatlaPatla = (app: App) => {
       await ensureRankingProfile(tx, userID, request.headers["accept-language"]);
       const id = request.body.request_id;
       const seed = randomInt(0, 4294967296);
-      await tx`insert into rounds (id,user_id,seed,rules_version) values (${id},${userID},${seed},${request.body.rules_version}) on conflict (id) do nothing`;
-      const [round] = await tx`select id,seed from rounds where id=${id} and user_id=${userID}`;
-      if (!round) throw new ApiError("conflict");
+      const rulesVersion = request.body.rules_version;
+      const level = rulesVersion >= 4 ? request.body.level : 1;
+      await tx`insert into rounds (id,user_id,seed,rules_version,level) values (${id},${userID},${seed},${rulesVersion},${level}) on conflict (id) do nothing`;
+      const [round] = await tx`select id,seed,rules_version,level from rounds where id=${id} and user_id=${userID}`;
+      if (!round || Number(round.rules_version) !== rulesVersion || Number(round.level) !== level) throw new ApiError("conflict");
       return start.parse({id: round.id, seed: Number(round.seed)});
     });
   });
@@ -62,14 +64,14 @@ export const registerKatlaPatla = (app: App) => {
     const {userID} = await requireSession(app, request);
     return app.db.begin(async tx => {
       await ownerLock(tx, userID);
-      const [round] = await tx`select seed,score,highest_blast,fingerprint,rules_version from rounds where id=${request.params.id} and user_id=${userID} for update`;
+      const [round] = await tx`select seed,score,highest_blast,fingerprint,rules_version,level from rounds where id=${request.params.id} and user_id=${userID} for update`;
       if (!round) throw new ApiError("not_found");
       const fingerprint = hash(JSON.stringify(request.body.actions));
       if (round.fingerprint !== null) {
         if (round.fingerprint !== fingerprint) throw new ApiError("idempotency_mismatch");
         return result.parse({score: Number(round.score), highestBlast: Number(round.highest_blast)});
       }
-      const verified = replayRound(Number(round.seed), request.body.actions, Number(round.rules_version));
+      const verified = replayRound(Number(round.seed), request.body.actions, Number(round.rules_version), Number(round.level));
       await tx`update rounds set score=${verified.score},highest_blast=${verified.highestBlast},fingerprint=${fingerprint},completed_at=now() where id=${request.params.id}`;
       return verified;
     });

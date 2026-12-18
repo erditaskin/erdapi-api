@@ -10,7 +10,7 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("fold"), from: index, to: index }),
   z.strictObject({ type: z.literal("blast"), index }),
 ]);
-export const actionsSchema = z.array(actionSchema).min(18).max(4096);
+export const actionsSchema = z.array(actionSchema).min(1).max(4096);
 export type Action = z.infer<typeof actionSchema>;
 type Piece = { kind: number; layers: number; foldBonus?: number };
 
@@ -27,21 +27,32 @@ class RoundRandom {
 const multiplier = (layers: number) =>
   layers <= 5 ? [1, 2, 3, 5, 10][layers - 1]! : 10 + 5 * (layers - 5) + (layers - 5) ** 2;
 
-export const replayRound = (seed: number, actions: Action[], rulesVersion = 3) => {
+// These integer rules match the mobile Board's version-four difficulty curve.
+export const targetForLevel = (level: number) => {
+  const n = Math.max(0, level - 1), firstCity = Math.min(n, 9);
+  return 15000 + 4000 * firstCity + 1500 * firstCity * firstCity + Math.max(0, n - 9) * 30000;
+};
+export const movesForLevel = (level: number) => Math.max(12, 18 - Math.floor(Math.max(0, level - 1) / 2));
+export const openingSizeForLevel = (level: number) => Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2));
+
+export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1) => {
   const random = new RoundRandom(seed);
   const spawn = (): Piece => ({kind: random.integer(5), layers: 1});
   const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
-  for (const i of [14, 15, 16, 21, 27]) cells[i] = {kind: 4, layers: 1};
-  let moves = 18, score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = 4;
+  const opening = [14, 15, 21, 16, 27];
+  for (const i of opening.slice(0, rulesVersion >= 4 ? openingSizeForLevel(level) : opening.length)) cells[i] = {kind: 4, layers: 1};
+  let moves = rulesVersion >= 4 ? movesForLevel(level) : 18;
+  let score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = 4;
+  const ended = () => moves === 0 || (rulesVersion >= 4 && score >= targetForLevel(level));
   let mentorTarget: number | null = null, mentorMultiplier = 1, mentorAppeared = false;
   const clearMentor = () => { mentorTarget = null; mentorMultiplier = 1; };
   const canFold = (from: number, to: number) => {
     const a = cells[from], b = cells[to];
-    return moves > 0 && !!a && !!b && a.kind === b.kind &&
+    return !ended() && !!a && !!b && a.kind === b.kind &&
       Math.abs(Math.floor(from / columns) - Math.floor(to / columns)) + Math.abs(from % columns - to % columns) === 1;
   };
   const maybeMarkCandy = () => {
-    if (rulesVersion < 3 || moves === 0 || actionCount < nextBonusAction || cells.some(piece => (piece?.foldBonus ?? 1) > 1)) return;
+    if (rulesVersion < 3 || ended() || actionCount < nextBonusAction || cells.some(piece => (piece?.foldBonus ?? 1) > 1)) return;
     const candidates = cells.flatMap((piece, i) =>
       piece?.layers === 1 && (
         (i % columns > 0 && canFold(i,i-1)) ||
@@ -56,7 +67,7 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3) =
     nextBonusAction = actionCount + 4 + random.integer(3);
   };
   const ensurePlayable = () => {
-    if (rulesVersion < 2 || moves === 0 || cells.some(piece => piece && piece.layers >= 2)) return;
+    if (rulesVersion < 2 || ended() || cells.some(piece => piece && piece.layers >= 2)) return;
     for (let i = 0; i < cells.length; i++) {
       if (i % columns < columns - 1 && canFold(i,i+1)) return;
       if (i + columns < cells.length && canFold(i,i+columns)) return;
@@ -99,7 +110,7 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3) =
     });
   };
   for (const action of actions) {
-    if (moves === 0) throw new ApiError("validation");
+    if (ended()) throw new ApiError("validation");
     actionCount++;
     if (action.type === "fold") {
       const {from, to} = action;
@@ -152,6 +163,6 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3) =
     }
     refill();
   }
-  if (moves !== 0 || !Number.isSafeInteger(score) || score <= 0) throw new ApiError("validation");
+  if (!ended() || !Number.isSafeInteger(score) || score <= 0) throw new ApiError("validation");
   return {score, highestBlast};
 };
