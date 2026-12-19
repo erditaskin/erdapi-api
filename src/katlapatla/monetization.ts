@@ -70,6 +70,7 @@ export function registerKatlaMonetization(app: App) {
           200: z.object({
             products: z.array(z.string()),
             ads: z.object({ life: z.boolean(), diamond: z.boolean() }),
+            ad_remaining: z.object({ life: z.number().int(), diamond: z.number().int() }),
             google: z.boolean(),
             apple: z.boolean(),
           }),
@@ -78,9 +79,13 @@ export function registerKatlaMonetization(app: App) {
       },
     },
     async (request) => {
-      await requireSession(app, request);
+      const { userID } = await requireSession(app, request);
       const device = readDevice(config, request);
       const os = device?.os ?? "ios";
+      const usage = await app.db`select kind,count(*)::int as count from economy_ad_intents
+        where user_id=${userID} and reward_day=${utcDay(Date.now())}
+        and (transaction_id is not null or expires_at>now()) group by kind`;
+      const remaining = (kind: Kind) => Math.max(0, limit(kind) - Number(usage.find((row) => row.kind === kind)?.count ?? 0));
       return {
         products:
           storeEnabled && os === "ios" ? Array.from(catalog.keys()) : [],
@@ -88,6 +93,7 @@ export function registerKatlaMonetization(app: App) {
           life: config.ADMOB_SSV_ENABLED && !!unit(os, "life"),
           diamond: config.ADMOB_SSV_ENABLED && !!unit(os, "diamond"),
         },
+        ad_remaining: { life: remaining("life"), diamond: remaining("diamond") },
         google: !!config.GOOGLE_CLIENT_ID && !!config.GOOGLE_CLIENT_SECRET,
         apple: os === "ios",
       };

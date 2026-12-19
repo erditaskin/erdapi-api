@@ -91,6 +91,8 @@ export const registerDeletion = (app: App) => {
           await tx`delete from round_streams where user_id=${session.userID}`;
           await tx`delete from wallet_transactions where user_id=${session.userID}`;
           await tx`delete from player_wallets where user_id=${session.userID}`;
+          await tx`delete from ranking_name_reports where reporter_id=${session.userID} or target_id=${session.userID}`;
+          await tx`delete from ranking_name_notices where user_id=${session.userID}`;
         }
         await tx`delete from ranking_profiles where user_id=${session.userID}`;
         await tx`update users set deleted=true,status='deleting',email=null,provider_email=null,full_name=null,guest_request_hash=null where id=${session.userID}`;
