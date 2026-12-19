@@ -97,6 +97,8 @@ const roundBody = z.strictObject({
   occurred_at: z.number().int().positive().max(8640000000000000),
   abandoned: z.boolean(),
   actions: z.array(actionSchema).max(4096),
+  // Older Flutter builds persisted this local-only stream flag in their upload.
+  stream_ready: z.boolean().optional(),
 });
 const roundResult = z.object({
   wallet: walletSchema,
@@ -104,7 +106,61 @@ const roundResult = z.object({
   highestBlast: z.number().int().nonnegative(),
   won: z.boolean(),
 });
+export const starsForScore = (score: number, target: number) =>
+  score < target
+    ? 0
+    : score * 100 >= target * 175
+      ? 3
+      : score * 100 >= target * 135
+        ? 2
+        : 1;
+
 export function registerEconomy(app: App) {
+  app.get(
+    "/v1/economy/level-results",
+    {
+      schema: {
+        response: {
+          200: z.array(
+            z.object({
+              level: z.number().int().positive(),
+              score: z.number().int().nonnegative(),
+              stars: z.number().int().min(1).max(3),
+            }),
+          ),
+          ...errors,
+        },
+      },
+    },
+    async (request) => {
+      const { userID } = await requireSession(app, request);
+      const rows =
+        await app.db`select level,rules_version,max(score) as score from rounds
+        where user_id=${userID} and completed_at is not null
+        group by level,rules_version order by level`;
+      const best = new Map<
+        number,
+        { level: number; score: number; stars: number }
+      >();
+      for (const row of rows) {
+        const level = Number(row.level);
+        const score = Number(row.score);
+        const stars = starsForScore(
+          score,
+          targetForLevel(level, Number(row.rules_version)),
+        );
+        if (stars === 0) continue;
+        const previous = best.get(level);
+        best.set(level, {
+          level,
+          score: Math.max(score, previous?.score ?? 0),
+          stars: Math.max(stars, previous?.stars ?? 0),
+        });
+      }
+      return [...best.values()];
+    },
+  );
+
   app.get(
     "/v1/economy",
     { schema: { response: { 200: walletSchema, ...errors } } },
@@ -144,7 +200,8 @@ export function registerEconomy(app: App) {
       const { userID } = await requireSession(app, request);
       const device = readDevice(app.config, request);
       if (!device) throw new ApiError("validation");
-      const body = request.body;
+      const body = { ...request.body };
+      delete body.stream_ready;
       const fingerprint = hash(JSON.stringify(body));
       return app.db.begin(async (tx) => {
         await ownerLock(tx, userID);

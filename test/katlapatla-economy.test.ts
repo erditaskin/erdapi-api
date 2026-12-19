@@ -5,6 +5,7 @@ import {
   regenerate,
   spendLife,
   refillInterval,
+  starsForScore,
 } from "../src/katlapatla/economy.js";
 test("can refill is capped and anchored to the first lost life", () => {
   const wallet = {
@@ -27,4 +28,14 @@ test("round seeds are stable and wrap in the unsigned 32-bit range", () => {
   assert.equal(roundSeed(0, 0), 2654435761);
   assert.equal(roundSeed(0, 1), 1013904226);
   assert.equal(roundSeed(4294967295, 0), 2654435760);
+});
+
+test("score thresholds award one, two and three stars", () => {
+  const target = 12000;
+  assert.equal(starsForScore(11999, target), 0);
+  assert.equal(starsForScore(12000, target), 1);
+  assert.equal(starsForScore(16199, target), 1);
+  assert.equal(starsForScore(16200, target), 2);
+  assert.equal(starsForScore(20999, target), 2);
+  assert.equal(starsForScore(21000, target), 3);
 });
