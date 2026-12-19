@@ -4,7 +4,7 @@ import { ApiError, errors, hash, ownerLock, type Executor } from "../core.js";
 import type { App } from "../http.js";
 import { ensureRankingProfile } from "../ranking.js";
 import { readDevice, requireSession } from "../sessions.js";
-import { actionSchema, replayRound, targetForLevel } from "./engine.js";
+import { actionSchema, replayRound, targetForLevel, collectionCardReward, levelDiamondReward, extraFoldCost, type Action } from "./engine.js";
 
 export const refillInterval = 30 * 60 * 1000;
 export const walletSchema = z.object({
@@ -13,6 +13,7 @@ export const walletSchema = z.object({
   level: z.number().int().positive(),
   refill_at: z.number().int().nullable(),
   server_time: z.number().int(),
+  rewarded_cards: z.array(z.number().int().min(0).max(23)).optional(),
 });
 type Wallet = {
   lives: number;
@@ -107,13 +108,14 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10)]).optional(),
 });
 const roundResult = z.object({
   wallet: walletSchema,
   score: z.number().int().nonnegative(),
   highestBlast: z.number().int().nonnegative(),
   won: z.boolean(),
+  earned_diamonds: z.number().int().nonnegative().optional(),
 });
 export const starsForScore = (score: number, target: number) =>
   score < target
@@ -123,6 +125,22 @@ export const starsForScore = (score: number, target: number) =>
       : score * 100 >= target * 135
         ? 2
         : 1;
+
+async function lockRoundStream(tx: Executor, userID: string, deviceID: string, root: number, sequence: number, level: number, wallet: Wallet) {
+  await tx`insert into round_streams(user_id,device_id,root) values (${userID},${deviceID},${root}) on conflict do nothing`;
+  const [stream] = await tx`select root,next_sequence from round_streams where user_id=${userID} and device_id=${deviceID} for update`;
+  if (Number(stream?.root) !== root && sequence === 0 && Number(stream?.next_sequence) === 0) {
+    await tx`update round_streams set root=${root} where user_id=${userID} and device_id=${deviceID}`;
+  } else if (Number(stream?.root) !== root) throw new ApiError("conflict");
+  if (Number(stream?.next_sequence) !== sequence || level > wallet.level) throw new ApiError("conflict");
+}
+const continuationFingerprint = (id: string, device: string, root: number, sequence: number, level: number, actions: Action[]) =>
+  hash(JSON.stringify({ id, device, root, sequence, level, actions }));
+const continuationBody = roundBody.pick({ id: true, root: true, sequence: true, level: true, actions: true });
+async function rewardedCards(tx: Executor, userID: string) {
+  const rows = await tx`select request_id from wallet_transactions where user_id=${userID} and kind in ('card_reward','card_legacy')`;
+  return rows.map(row => Number(String(row.request_id).slice(5))).filter(id => Number.isInteger(id) && id >= 0 && id < 24);
+}
 
 export function registerEconomy(app: App) {
   app.get(
@@ -179,7 +197,7 @@ export function registerEconomy(app: App) {
         await ownerLock(tx, userID);
         // Return computed regeneration without advancing the event clock. An offline
         // attempt arriving later still settles against its original timestamp.
-        return walletView(await readWallet(tx, userID));
+        return { ...walletView(await readWallet(tx, userID)), rewarded_cards: await rewardedCards(tx, userID) };
       });
     },
   );
@@ -203,6 +221,38 @@ export function registerEconomy(app: App) {
     },
   );
   app.post(
+    "/v1/economy/rounds/continue",
+    { schema: { body: continuationBody, response: { 200: walletSchema, ...errors } } },
+    async request => {
+      const { userID } = await requireSession(app, request);
+      const device = readDevice(app.config, request);
+      if (!device) throw new ApiError("validation");
+      const body = request.body;
+      const receiptID = "continue:" + device.id + ":" + body.sequence;
+      const fingerprint = continuationFingerprint(body.id, device.id, body.root, body.sequence, body.level, body.actions);
+      return app.db.begin(async tx => {
+        await ownerLock(tx, userID);
+        const wallet = await readWallet(tx, userID);
+        const [receipt] = await tx`select fingerprint from wallet_transactions where user_id=${userID} and request_id=${receiptID} and kind='extra_moves'`;
+        if (receipt) {
+          if (receipt.fingerprint !== fingerprint) throw new ApiError("idempotency_mismatch");
+          return walletView(wallet);
+        }
+        await lockRoundStream(tx, userID, device.id, body.root, body.sequence, body.level, wallet);
+        if (body.actions.some(action => action.type === "continue")) throw new ApiError("validation");
+        const verified = replayRound(roundSeed(body.root, body.sequence), body.actions, 10, body.level);
+        if (verified.score >= targetForLevel(body.level, 10)) throw new ApiError("validation");
+        const now = Date.now();
+        const before = regenerate(wallet, now);
+        if (before.diamonds < extraFoldCost || (before.lives === 0 && body.level >= before.level)) throw new ApiError("conflict");
+        const after = { ...before, diamonds: before.diamonds - extraFoldCost, eventAt: now };
+        await saveWallet(tx, userID, after);
+        await recordTransaction(tx, userID, receiptID, "extra_moves", fingerprint, before, after);
+        return walletView(after);
+      });
+    },
+  );
+  app.post(
     "/v1/economy/rounds",
     { schema: { body: roundBody, response: { 200: roundResult, ...errors } } },
     async (request) => {
@@ -222,41 +272,32 @@ export function registerEconomy(app: App) {
         if (previous) {
           if (previous.fingerprint !== fingerprint)
             throw new ApiError("idempotency_mismatch");
+          const [transaction] = await tx`select diamond_delta from wallet_transactions where user_id=${userID} and request_id=${body.id}`;
           return {
             wallet: walletView(wallet),
+            earned_diamonds: Math.max(0, Number(transaction?.diamond_delta ?? 0)),
             score: Number(previous.score),
             highestBlast: Number(previous.highest_blast),
             won: previous.won as boolean,
           };
         }
-        // A device first launched offline can establish its initial stream. Once
-        // bound, the root and every sequence are immutable and checked atomically.
-        await tx`insert into round_streams(user_id,device_id,root) values (${userID},${device.id},${body.root}) on conflict do nothing`;
-        const [stream] =
-          await tx`select root,next_sequence from round_streams where user_id=${userID} and device_id=${device.id} for update`;
-        if (
-          Number(stream?.root) !== body.root &&
-          body.sequence === 0 &&
-          Number(stream?.next_sequence) === 0
-        ) {
-          // A player may start offline while the first grant request is still in flight.
-          await tx`update round_streams set root=${body.root} where user_id=${userID} and device_id=${device.id}`;
-        } else if (Number(stream?.root) !== body.root)
-          throw new ApiError("conflict");
-        if (
-          Number(stream?.next_sequence) !== body.sequence ||
-          body.level > wallet.level
-        )
-          throw new ApiError("conflict");
+        await lockRoundStream(tx, userID, device.id, body.root, body.sequence, body.level, wallet);
+        const continuationIndex = body.actions.findIndex(action => action.type === "continue");
+        const [continuation] = await tx`select fingerprint from wallet_transactions where user_id=${userID} and request_id=${"continue:" + device.id + ":" + body.sequence} and kind='extra_moves'`;
+        if (continuationIndex >= 0) {
+          if (!continuation || rulesVersion < 10 || continuation.fingerprint !== continuationFingerprint(body.id, device.id, body.root, body.sequence, body.level, body.actions.slice(0, continuationIndex))) throw new ApiError("conflict");
+        } else if (continuation) throw new ApiError("conflict");
         if (!body.abandoned && body.actions.length === 0)
           throw new ApiError("validation");
         const seed = roundSeed(body.root, body.sequence);
+        const discoveries = new Set<number>();
         const verified = replayRound(
           seed,
           body.actions,
           rulesVersion,
           body.level,
           body.abandoned,
+          rulesVersion >= 10 ? discoveries : undefined,
         );
         const won =
           !body.abandoned && verified.score >= targetForLevel(body.level, rulesVersion);
@@ -267,11 +308,17 @@ export function registerEconomy(app: App) {
         );
         const before = regenerate(wallet, event);
         let after = settleRoundLives(before, event, body.level, won, rulesVersion);
+        let earned = 0;
         if (won && body.level === after.level) {
           after.level++;
-          if (body.level % 10 === 0) after.diamonds += 5;
+          earned += rulesVersion >= 10 ? levelDiamondReward(body.level) : body.level % 10 === 0 ? 5 : 0;
         }
-        after = { ...after, eventAt: event };
+        for (const card of discoveries) {
+          const [marker] = await tx`insert into wallet_transactions(user_id,request_id,kind,fingerprint,life_delta,diamond_delta)
+            values (${userID},${"card:" + card},'card_reward',${hash(String(card))},0,0) on conflict do nothing returning request_id`;
+          if (marker) earned += collectionCardReward(card);
+        }
+        after = { ...after, diamonds: after.diamonds + earned, eventAt: event };
         await saveWallet(tx, userID, after);
         await recordTransaction(
           tx,
@@ -300,7 +347,7 @@ export function registerEconomy(app: App) {
           values (${body.id},${userID},${seed},${rulesVersion},${body.level},${verified.score},${credit},${verified.highestBlast},${fingerprint},${new Date(event)})`;
         }
         await tx`update round_streams set next_sequence=next_sequence+1 where user_id=${userID} and device_id=${device.id}`;
-        return { wallet: walletView(after), ...verified, won };
+        return { wallet: walletView(after), ...verified, won, earned_diamonds: earned };
       });
     },
   );

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, type Action } from "../src/katlapatla/engine.js";
+import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, levelDiamondReward, collectionCardReward, type Action } from "../src/katlapatla/engine.js";
 import { parseConfig } from "../src/config.js";
 
 test("Previously issued version one rounds retain their original replay rules", () => {
@@ -128,4 +128,17 @@ test("version eight consumes each fold and permits the final blast at zero moves
   assert.throws(() => replayRound(123456789,[...actions.slice(0,-1),{type:"fold",from:6,to:12}],8,10));
   assert.deepEqual(replayRound(123456789,actions,8,10),{score:5580,highestBlast:2});
   assert.throws(() => replayRound(123456789,[...actions,{type:"fold",from:6,to:12}],8,10));
+});
+
+test("version ten requires exhaustion, grants exactly three purchased folds and preserves replay parity", () => {
+  const sequence = [[0,6],[6],[6,12],[12],[0,6],[6],[1,7],[7],[0,6],[6],[0,1],[1],[1,2],[2],[2,3],[3],[1,2],[2],[6,7],[7],[2,3],[3],[14,15],[15],[2,8],[8],[1,7],[7],[2,8],[8],[1,2],[2],[2,8],[8],[2,3],[3],[2,8],[8],[3,9],[9],[4,10],[10],[6,12],[12],[14,15],[15],[4,5],[5],[13,14],[14],[3,4],[4],[],[3,4],[4],[6,7],[7],[2,8],[8]];
+  const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : pair.length === 1 ? {type:"blast",index:pair[0]!} : {type:"continue"});
+  const prefix = actions.slice(0,52);
+  assert.deepEqual(replayRound(123456789,prefix,10,10),{score:6570,highestBlast:2});
+  assert.deepEqual(replayRound(123456789,actions,10,10),{score:7350,highestBlast:2});
+  assert.throws(()=>replayRound(123456789,[{type:"continue"},...prefix],10,10));
+  assert.throws(()=>replayRound(123456789,[...actions,{type:"continue"}],10,10));
+  assert.throws(()=>replayRound(123456789,actions,9,10));
+  assert.deepEqual([1,5,10,20].map(levelDiamondReward), [0,2,10,10]);
+  assert.deepEqual([0,1,2,3,4,5].map(collectionCardReward), [1,2,3,1,2,3]);
 });

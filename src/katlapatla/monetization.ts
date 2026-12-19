@@ -174,7 +174,7 @@ export function registerKatlaMonetization(app: App) {
         const after = {
           ...before,
           lives,
-          diamonds: before.diamonds + (intent.kind === "diamond" ? 1 : 0),
+          diamonds: before.diamonds + (intent.kind === "diamond" ? 2 : 0),
           refillAt: lives === 5 ? null : before.refillAt,
           eventAt: now,
         };

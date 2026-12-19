@@ -9,6 +9,7 @@ const index = z.number().int().min(0).max(cellsCount - 1);
 export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("fold"), from: index, to: index }),
   z.strictObject({ type: z.literal("blast"), index }),
+  z.strictObject({ type: z.literal("continue") }),
 ]);
 export const actionsSchema = z.array(actionSchema).min(1).max(4096);
 export type Action = z.infer<typeof actionSchema>;
@@ -47,7 +48,12 @@ export const openingSizeForLevel = (level: number, rules = 7) => rules < 7
 const candyUnlockLevels = (rules: number) => rules < 7 ? [1,1,1,1,1,3,6,10] : [1,1,1,1,1,4,12,30];
 export const candyCountForLevel = (level: number, rules = 7) => candyUnlockLevels(rules).filter(unlock => unlock <= level).length;
 
-export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false) => {
+export const extraFoldMoves = 3;
+export const extraFoldCost = 4;
+export const levelDiamondReward = (level: number) => (level % 5 === 0 ? 2 : 0) + (level % 10 === 0 ? 8 : 0);
+export const collectionCardReward = (id: number) => id % 3 + 1;
+
+export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false, discoveredCards?: Set<number>) => {
   const random = new RoundRandom(seed);
   const candyCount = rulesVersion >= 5 ? candyCountForLevel(level, rulesVersion) : 5;
   const spawn = (): Piece => ({
@@ -139,7 +145,17 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
       return true;
     });
   };
+  let extraMovesUsed = false;
   for (const action of actions) {
+    if (action.type === "continue") {
+      if (rulesVersion < 10 || !ended() || score >= targetForLevel(level, rulesVersion) || extraMovesUsed) throw new ApiError("validation");
+      extraMovesUsed = true;
+      actionCount++;
+      moves += extraFoldMoves;
+      ensurePlayable();
+      maybeMarkCandy();
+      continue;
+    }
     if (ended()) throw new ApiError("validation");
     actionCount++;
     if (action.type === "fold") {
@@ -185,6 +201,11 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
       }
       highestBlast = Math.max(highestBlast, piece.layers);
       const stack = origin === center ? root : piece;
+      if (discoveredCards) {
+        [3, 6, 10].forEach((threshold, tier) => {
+          if (stack.layers >= threshold) discoveredCards.add(stack.kind * 3 + tier);
+        });
+      }
       const boosted = origin === center && power > root.layers;
       const bonusMax = rulesVersion >= 3
         ? Math.min(5, 1 + Math.floor(stack.layers / 3) + (boosted ? 1 : 0))
