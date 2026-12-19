@@ -136,9 +136,15 @@ test("version ten requires exhaustion, grants exactly three purchased folds and 
   const prefix = actions.slice(0,52);
   assert.deepEqual(replayRound(123456789,prefix,10,10),{score:6570,highestBlast:2});
   assert.deepEqual(replayRound(123456789,actions,10,10),{score:7350,highestBlast:2});
+  assert.deepEqual(replayRound(123456789,actions,11,10), replayRound(123456789,actions,10,10));
   assert.throws(()=>replayRound(123456789,[{type:"continue"},...prefix],10,10));
   assert.throws(()=>replayRound(123456789,[...actions,{type:"continue"}],10,10));
   assert.throws(()=>replayRound(123456789,actions,9,10));
-  assert.deepEqual([1,5,10,20].map(levelDiamondReward), [0,2,10,10]);
+  assert.deepEqual([1,5,10,20].map(level => levelDiamondReward(level)), [0,2,10,10]);
   assert.deepEqual([0,1,2,3,4,5].map(collectionCardReward), [1,2,3,1,2,3]);
+});
+
+test("city rewards use the first two ten-level cities and fifteen-level cities from v11", () => {
+  assert.deepEqual([10,20,30,35,40,50,65,80].map(level => levelDiamondReward(level, 11)), [10,10,2,10,2,10,10,10]);
+  assert.deepEqual([10,20,30,35,40,50,65,80].map(level => levelDiamondReward(level, 10)), [10,10,10,2,10,10,2,10]);
 });

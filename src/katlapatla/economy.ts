@@ -108,7 +108,7 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11)]).optional(),
 });
 const roundResult = z.object({
   wallet: walletSchema,
@@ -311,7 +311,7 @@ export function registerEconomy(app: App) {
         let earned = 0;
         if (won && body.level === after.level) {
           after.level++;
-          earned += rulesVersion >= 10 ? levelDiamondReward(body.level) : body.level % 10 === 0 ? 5 : 0;
+          earned += rulesVersion >= 10 ? levelDiamondReward(body.level, rulesVersion) : body.level % 10 === 0 ? 5 : 0;
         }
         for (const card of discoveries) {
           const [marker] = await tx`insert into wallet_transactions(user_id,request_id,kind,fingerprint,life_delta,diamond_delta)

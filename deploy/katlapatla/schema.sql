@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS ranking_name_notices (
 );
 CREATE TABLE IF NOT EXISTS rounds (
   id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES ranking_profiles(user_id) ON DELETE CASCADE,
-  seed bigint NOT NULL CHECK(seed BETWEEN 0 AND 4294967295), rules_version smallint NOT NULL DEFAULT 3 CHECK(rules_version IN (1,2,3,4,5,6,7,8,9,10)), level integer NOT NULL DEFAULT 1 CHECK(level BETWEEN 1 AND 1000000000), created_at timestamptz NOT NULL DEFAULT now(),
+  seed bigint NOT NULL CHECK(seed BETWEEN 0 AND 4294967295), rules_version smallint NOT NULL DEFAULT 3 CHECK(rules_version IN (1,2,3,4,5,6,7,8,9,10,11)), level integer NOT NULL DEFAULT 1 CHECK(level BETWEEN 1 AND 1000000000), created_at timestamptz NOT NULL DEFAULT now(),
   score bigint CHECK(score>0), ranking_score bigint CHECK(ranking_score>=0 AND ranking_score<=score), highest_blast integer CHECK(highest_blast>0),fingerprint text,completed_at timestamptz,
   CHECK((completed_at IS NULL AND score IS NULL AND highest_blast IS NULL AND fingerprint IS NULL)
     OR (completed_at IS NOT NULL AND score IS NOT NULL AND highest_blast IS NOT NULL AND fingerprint IS NOT NULL))
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS rounds (
 ALTER TABLE rounds ADD COLUMN IF NOT EXISTS ranking_score bigint CHECK(ranking_score>=0 AND ranking_score<=score);
 ALTER TABLE rounds ADD COLUMN IF NOT EXISTS rules_version smallint NOT NULL DEFAULT 1;
 ALTER TABLE rounds DROP CONSTRAINT IF EXISTS rounds_rules_version_check;
-ALTER TABLE rounds ADD CONSTRAINT rounds_rules_version_check CHECK(rules_version IN (1,2,3,4,5,6,7,8,9,10));
+ALTER TABLE rounds ADD CONSTRAINT rounds_rules_version_check CHECK(rules_version IN (1,2,3,4,5,6,7,8,9,10,11));
 ALTER TABLE rounds ALTER COLUMN rules_version SET DEFAULT 3;
 ALTER TABLE rounds ADD COLUMN IF NOT EXISTS level integer NOT NULL DEFAULT 1;
 ALTER TABLE rounds DROP CONSTRAINT IF EXISTS rounds_level_check;

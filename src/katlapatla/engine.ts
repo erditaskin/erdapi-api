@@ -50,7 +50,9 @@ export const candyCountForLevel = (level: number, rules = 7) => candyUnlockLevel
 
 export const extraFoldMoves = 3;
 export const extraFoldCost = 4;
-export const levelDiamondReward = (level: number) => (level % 5 === 0 ? 2 : 0) + (level % 10 === 0 ? 8 : 0);
+export const isCityEnd = (level: number) => level <= 20 ? level % 10 === 0 : (level - 20) % 15 === 0;
+export const levelDiamondReward = (level: number, rules = 11) =>
+  (level % 5 === 0 ? 2 : 0) + ((rules >= 11 ? isCityEnd(level) : level % 10 === 0) ? 8 : 0);
 export const collectionCardReward = (id: number) => id % 3 + 1;
 
 export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false, discoveredCards?: Set<number>) => {
