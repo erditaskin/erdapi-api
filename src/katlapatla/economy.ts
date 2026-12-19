@@ -42,6 +42,14 @@ export const spendLife = (wallet: Wallet, now: number): Wallet => {
     refillAt: wallet.refillAt ?? now + refillInterval,
   };
 };
+export const settleRoundLives = (wallet: Wallet, now: number, level: number, won: boolean, rulesVersion: number): Wallet => {
+  const freeReplay = rulesVersion >= 9 && level < wallet.level;
+  if (wallet.lives === 0 && !freeReplay) throw new ApiError("conflict");
+  return won || freeReplay ? { ...wallet } : spendLife(wallet, now);
+};
+export const rankingCredit = (score: number, previousBest: number | null) =>
+  previousBest === null ? score : Math.max(0, score - previousBest);
+
 export const roundSeed = (root: number, sequence: number) =>
   (root + Math.imul(sequence + 1, 2654435761)) >>> 0;
 
@@ -99,7 +107,7 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9)]).optional(),
 });
 const roundResult = z.object({
   wallet: walletSchema,
@@ -258,8 +266,7 @@ export function registerEconomy(app: App) {
           Math.min(now, body.occurred_at),
         );
         const before = regenerate(wallet, event);
-        if (before.lives === 0) throw new ApiError("conflict");
-        let after = won ? { ...before } : spendLife(before, event);
+        let after = settleRoundLives(before, event, body.level, won, rulesVersion);
         if (won && body.level === after.level) {
           after.level++;
           if (body.level % 10 === 0) after.diamonds += 5;
@@ -283,8 +290,14 @@ export function registerEconomy(app: App) {
             userID,
             request.headers["accept-language"],
           );
-          await tx`insert into rounds(id,user_id,seed,rules_version,level,score,highest_blast,fingerprint,completed_at)
-          values (${body.id},${userID},${seed},${rulesVersion},${body.level},${verified.score},${verified.highestBlast},${fingerprint},${new Date(event)})`;
+          let previousBest: number | null = null;
+          if (body.level < before.level) {
+            const [best] = await tx`select coalesce(max(score),0) as score from rounds where user_id=${userID} and level=${body.level} and completed_at is not null`;
+            previousBest = Number(best?.score ?? 0);
+          }
+          const credit = rankingCredit(verified.score, previousBest);
+          await tx`insert into rounds(id,user_id,seed,rules_version,level,score,ranking_score,highest_blast,fingerprint,completed_at)
+          values (${body.id},${userID},${seed},${rulesVersion},${body.level},${verified.score},${credit},${verified.highestBlast},${fingerprint},${new Date(event)})`;
         }
         await tx`update round_streams set next_sequence=next_sequence+1 where user_id=${userID} and device_id=${device.id}`;
         return { wallet: walletView(after), ...verified, won };

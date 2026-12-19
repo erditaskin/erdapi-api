@@ -40,7 +40,7 @@ export const targetForLevel = (level: number, rules = 7) => {
 };
 export const movesForLevel = (level: number, rules = 7) => rules < 7
   ? Math.max(12, 18 - Math.floor(Math.max(0, level - 1) / 2))
-  : rules >= 8 ? Math.min(36, 16 + Math.floor(Math.max(0, level - 1) / 2) + (level >= 4 ? 2 : 0) + (level >= 12 ? 3 : 0)) : level <= 3 ? 10 : level <= 10 ? 13 : level <= 30 ? 16 : 18;
+  : rules >= 8 ? Math.min(36, 16 + Math.floor(Math.max(0, level - 1) / 2) + (level >= 4 ? 2 : 0) + (level >= 12 ? 3 : 0)) + (rules >= 9 ? (level >= 30 ? 6 : 4) : 0) : level <= 3 ? 10 : level <= 10 ? 13 : level <= 30 ? 16 : 18;
 export const openingSizeForLevel = (level: number, rules = 7) => rules < 7
   ? Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2)) : level <= 3 ? 5 : 4;
 

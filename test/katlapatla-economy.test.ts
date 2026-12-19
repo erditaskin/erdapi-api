@@ -4,6 +4,8 @@ import {
   roundSeed,
   regenerate,
   spendLife,
+  settleRoundLives,
+  rankingCredit,
   refillInterval,
   starsForScore,
 } from "../src/katlapatla/economy.js";
@@ -38,4 +40,18 @@ test("score thresholds award one, two and three stars", () => {
   assert.equal(starsForScore(16200, target), 2);
   assert.equal(starsForScore(20999, target), 2);
   assert.equal(starsForScore(21000, target), 3);
+});
+
+test("version nine replays completed levels without spending or requiring lives", () => {
+  const wallet = { lives: 0, diamonds: 20, level: 2, refillAt: 1800000, eventAt: 0 };
+  assert.deepEqual(settleRoundLives(wallet, 1000, 1, false, 9), wallet);
+  assert.throws(() => settleRoundLives(wallet, 1000, 2, false, 9));
+  assert.throws(() => settleRoundLives(wallet, 1000, 1, false, 8));
+});
+
+test("free replays add only improvement over the previous best score", () => {
+  assert.equal(rankingCredit(12000, null), 12000);
+  assert.equal(rankingCredit(11000, 12000), 0);
+  assert.equal(rankingCredit(15000, 12000), 3000);
+  assert.equal(rankingCredit(15000, 15000), 0);
 });

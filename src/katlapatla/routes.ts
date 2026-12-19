@@ -95,7 +95,7 @@ export const registerKatlaPatla = (app: App) => {
     const rows = await app.db`
       with totals as (
         select p.number,p.user_id,p.username,p.name_revision,p.avatar,
-          coalesce(sum(r.score),0) as total
+          coalesce(sum(coalesce(r.ranking_score,r.score)),0) as total
         from ranking_profiles p join users u on u.id=p.user_id
         left join rounds r on r.user_id=p.user_id and r.completed_at is not null and
           (${selectedPeriod}='all' or r.completed_at >= date_trunc(
