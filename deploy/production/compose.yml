@@ -62,6 +62,7 @@ services:
       NODE_OPTIONS: --max-old-space-size=96
       EVOPANEL_APP_CONFIG_DIR: /run/app-config
       EVOPANEL_MASTERLAND_SANDBOX_DB: masterland_test_apple
+      EVOPANEL_SANDBOX_DATABASES: '{"katlapatla":"katlapatla_test_apple"}'
     volumes:
       - /opt/erdapi/app-config:/run/app-config:rw
     ports: ["127.0.0.1:3212:3212"]

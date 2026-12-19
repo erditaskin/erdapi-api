@@ -7,6 +7,7 @@ import { verifierKeys } from "../rewards/routes.js";
 import {
   loadPurchaseVerifier,
   purchaseEnvironment,
+  purchaseEnvironmentForOrigin,
   validatePurchase,
 } from "../purchases/apple.js";
 import {
@@ -43,7 +44,9 @@ export function registerKatlaMonetization(app: App) {
     config.APP_STORE_PURCHASE_SETTLEMENT_ENABLED &&
     config.KATLA_APP_STORE_ID &&
     config.APP_STORE_PURCHASE_ROOT_PATH &&
-    environment === "Production",
+    purchaseEnvironmentForOrigin(config.API_URL) === environment &&
+    (environment === "Production" ||
+      new URL(config.DATABASE_URL).pathname.startsWith("/katlapatla_test")),
   );
   let verifier: ReturnType<typeof loadPurchaseVerifier> | undefined;
   const apple = () => {

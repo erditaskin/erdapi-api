@@ -1,0 +1,28 @@
+name: erdapi-katlapatla-sandbox
+services:
+  api:
+    image: ${KATLA_SANDBOX_IMAGE:?Set a versioned Katla Patla sandbox image}
+    env_file: /opt/erdapi/katlapatla/sandbox/api.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=56
+      RELEASE_ID: ${KATLA_SANDBOX_RELEASE:-unconfigured}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+    volumes:
+      - /opt/erdapi/katlapatla/sandbox/AppleRootCA-G3.cer:/run/apple/AppleRootCA-G3.cer:ro
+    ports: ["127.0.0.1:4205:4200"]
+    networks: [edge, data]
+    mem_limit: 96m
+networks:
+  edge:
+    external: true
+    name: erdapi-prod_edge
+  data:
+    external: true
+    name: erdapi-prod_data

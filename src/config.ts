@@ -36,7 +36,9 @@ const tenants = {
 } as const;
 
 const schema = z.object({
-  APP_TENANT: z.enum(["masterland", "tenant-test", "katlapatla"]).default("masterland"),
+  APP_TENANT: z
+    .enum(["masterland", "tenant-test", "katlapatla"])
+    .default("masterland"),
   NODE_ENV: z.enum(["local", "test", "production"]).default("local"),
   HOST: z.string().default("127.0.0.1"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4200),
@@ -113,6 +115,18 @@ export const parseConfig = (input: NodeJS.ProcessEnv): Config => {
     !database.startsWith("masterland_test")
   )
     throw Error("Test database required");
+  if (
+    config.APP_TENANT === "katlapatla" &&
+    config.API_URL === "https://api-test.erdapi.com" &&
+    !database.startsWith("katlapatla_test")
+  )
+    throw Error("Katla Patla sandbox database required");
+  if (
+    config.APP_TENANT === "katlapatla" &&
+    config.API_URL === "https://api.erdapi.com" &&
+    database.startsWith("katlapatla_test")
+  )
+    throw Error("Katla Patla production database required");
   if (config.NODE_ENV === "production" && config.APP_TENANT === "tenant-test")
     throw Error("Test tenant is local only");
   if (config.APPLE_CLIENT_ID && config.APPLE_CLIENT_ID !== tenant.appleClientID)
