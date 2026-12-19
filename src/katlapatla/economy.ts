@@ -99,6 +99,7 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
+  rules_version: z.union([z.literal(7), z.literal(8)]).optional(),
 });
 const roundResult = z.object({
   wallet: walletSchema,
@@ -202,6 +203,8 @@ export function registerEconomy(app: App) {
       if (!device) throw new ApiError("validation");
       const body = { ...request.body };
       delete body.stream_ready;
+      const rulesVersion = body.rules_version ?? 7;
+      if (rulesVersion === 7) delete body.rules_version;
       const fingerprint = hash(JSON.stringify(body));
       return app.db.begin(async (tx) => {
         await ownerLock(tx, userID);
@@ -243,12 +246,12 @@ export function registerEconomy(app: App) {
         const verified = replayRound(
           seed,
           body.actions,
-          7,
+          rulesVersion,
           body.level,
           body.abandoned,
         );
         const won =
-          !body.abandoned && verified.score >= targetForLevel(body.level);
+          !body.abandoned && verified.score >= targetForLevel(body.level, rulesVersion);
         const now = Date.now();
         const event = Math.max(
           wallet.eventAt ?? 0,
@@ -281,7 +284,7 @@ export function registerEconomy(app: App) {
             request.headers["accept-language"],
           );
           await tx`insert into rounds(id,user_id,seed,rules_version,level,score,highest_blast,fingerprint,completed_at)
-          values (${body.id},${userID},${seed},7,${body.level},${verified.score},${verified.highestBlast},${fingerprint},${new Date(event)})`;
+          values (${body.id},${userID},${seed},${rulesVersion},${body.level},${verified.score},${verified.highestBlast},${fingerprint},${new Date(event)})`;
         }
         await tx`update round_streams set next_sequence=next_sequence+1 where user_id=${userID} and device_id=${device.id}`;
         return { wallet: walletView(after), ...verified, won };

@@ -119,3 +119,13 @@ test("version seven replays a complete mobile game with a blessing and chain",()
   const actions:Action[]=sequence.map(pair=>pair.length===2?{type:"fold",from:pair[0]!,to:pair[1]!}:{type:"blast",index:pair[0]!});
   assert.deepEqual(replayRound(123456789,actions,7,1),{score:14475,highestBlast:14});
 });
+
+test("version eight consumes each fold and permits the final blast at zero moves", () => {
+  const sequence = [[0,6],[6],[6,12],[12],[0,6],[6],[1,7],[7],[0,6],[6],[0,1],[1],[1,2],[2],[2,3],[3],[1,2],[2],[6,7],[7],[2,3],[3],[14,15],[15],[2,8],[8],[1,7],[7],[2,8],[8],[1,2],[2],[2,8],[8],[2,3],[3],[2,8],[8],[3,9],[9],[4,10],[10],[6,12],[12]];
+  const actions: Action[] = sequence.map(pair => pair.length === 2 ? {type:"fold",from:pair[0]!,to:pair[1]!} : {type:"blast",index:pair[0]!});
+  assert.equal(movesForLevel(10,8),22);
+  assert.throws(() => replayRound(123456789,actions.slice(0,-1),8,10));
+  assert.throws(() => replayRound(123456789,[...actions.slice(0,-1),{type:"fold",from:6,to:12}],8,10));
+  assert.deepEqual(replayRound(123456789,actions,8,10),{score:5580,highestBlast:2});
+  assert.throws(() => replayRound(123456789,[...actions,{type:"fold",from:6,to:12}],8,10));
+});

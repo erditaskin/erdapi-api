@@ -40,7 +40,7 @@ export const targetForLevel = (level: number, rules = 7) => {
 };
 export const movesForLevel = (level: number, rules = 7) => rules < 7
   ? Math.max(12, 18 - Math.floor(Math.max(0, level - 1) / 2))
-  : level <= 3 ? 10 : level <= 10 ? 13 : level <= 30 ? 16 : 18;
+  : rules >= 8 ? Math.min(36, 16 + Math.floor(Math.max(0, level - 1) / 2) + (level >= 4 ? 2 : 0) + (level >= 12 ? 3 : 0)) : level <= 3 ? 10 : level <= 10 ? 13 : level <= 30 ? 16 : 18;
 export const openingSizeForLevel = (level: number, rules = 7) => rules < 7
   ? Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2)) : level <= 3 ? 5 : 4;
 
@@ -64,12 +64,12 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
   let moves = rulesVersion >= 4 ? movesForLevel(level, rulesVersion) : 18;
   const bonusInterval = rulesVersion < 7 ? 4 : level <= 3 ? 2 : level <= 10 ? 3 : 4;
   let score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = bonusInterval;
-  const ended = () => moves === 0 || (rulesVersion >= 4 && score >= targetForLevel(level, rulesVersion));
+  const ended = () => (rulesVersion >= 4 && score >= targetForLevel(level, rulesVersion)) || (moves === 0 && (rulesVersion < 8 || !cells.some(piece => (piece?.layers ?? 0) >= 2)));
   let mentorTarget: number | null = null, mentorMultiplier = 1, mentorAppeared = false;
   const clearMentor = () => { mentorTarget = null; mentorMultiplier = 1; };
   const canFold = (from: number, to: number) => {
     const a = cells[from], b = cells[to];
-    return !ended() && !!a && !!b && a.kind === b.kind &&
+    return !ended() && (rulesVersion < 8 || moves > 0) && !!a && !!b && a.kind === b.kind &&
       Math.abs(Math.floor(from / columns) - Math.floor(to / columns)) + Math.abs(from % columns - to % columns) === 1;
   };
   const maybeMarkCandy = () => {
@@ -147,7 +147,8 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
       const a = cells[from], b = cells[to];
       const adjacent = Math.abs(Math.floor(from / columns) - Math.floor(to / columns)) +
         Math.abs(from % columns - to % columns) === 1;
-      if (!a || !b || a.kind !== b.kind || !adjacent) throw new ApiError("validation");
+      if ((rulesVersion >= 8 && moves === 0) || !a || !b || a.kind !== b.kind || !adjacent) throw new ApiError("validation");
+      if (rulesVersion >= 8) moves--;
       clearMentor();
       const layer = a.layers * (a.foldBonus ?? 1) + b.layers * (b.foldBonus ?? 1);
       cells[to] = {kind: b.kind, layers: layer};
@@ -162,7 +163,7 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     }
     const center = action.index, root = cells[center];
     if (!root || (rulesVersion >= 2 && root.layers < 2)) throw new ApiError("validation");
-    moves--;
+    if (rulesVersion < 8) moves--;
     const boost = mentorTarget === center ? mentorMultiplier : 1;
     const power = root.layers * boost;
     const impact = root.layers >= 10 ? root.layers : Math.min(root.layers <= 5 ? 6 : 9, root.layers + boost - 1);
