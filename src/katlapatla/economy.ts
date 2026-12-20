@@ -15,7 +15,7 @@ export const walletSchema = z.object({
   level: z.number().int().positive(),
   refill_at: z.number().int().nullable(),
   server_time: z.number().int(),
-  rewarded_cards: z.array(z.number().int().min(0).max(59)).optional(),
+  rewarded_cards: z.array(z.number().int().min(0).max(71)).optional(),
   exceptional_groups:z.array(z.number().int().nonnegative()).optional(),
 });
 type Wallet = {
@@ -117,7 +117,7 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12), z.literal(13)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12), z.literal(13), z.literal(14)]).optional(),
   continuation_currency: z.enum(["gold","diamonds"]).optional(),
 });
 const roundResult = z.object({
@@ -151,7 +151,7 @@ const continuationFingerprint = (id: string, device: string, root: number, seque
 const continuationBody = roundBody.pick({ id: true, root: true, sequence: true, level: true, actions: true, rules_version: true }).extend({currency:z.enum(["gold","diamonds"]).optional()});
 async function rewardedCards(tx: Executor, userID: string) {
   const rows = await tx`select request_id from wallet_transactions where user_id=${userID} and kind in ('card_reward','card_legacy')`;
-  return rows.map(row => Number(String(row.request_id).slice(5))).filter(id => Number.isInteger(id) && id >= 0 && id < 60);
+  return rows.map(row => Number(String(row.request_id).slice(5))).filter(id => Number.isInteger(id) && id >= 0 && id < 72);
 }
 
 const challengeCatalog = [
@@ -169,8 +169,25 @@ const challengeCatalog = [
   {id:"season-3", type:"season", goal:3, gold:80, xp:30, diamonds:0},
   {id:"season-10", type:"season", goal:10, gold:180, xp:70, diamonds:1},
   {id:"season-25", type:"season", goal:25, gold:300, xp:120, diamonds:3},
+  {id:"levels-75", type:"levels", goal:75, gold:450, xp:200, diamonds:4},
+  {id:"levels-100", type:"levels", goal:100, gold:650, xp:300, diamonds:6},
+  {id:"levels-200", type:"levels", goal:200, gold:1000, xp:500, diamonds:8},
+  {id:"levels-500", type:"levels", goal:500, gold:1800, xp:900, diamonds:12},
+  {id:"levels-1000", type:"levels", goal:1000, gold:3000, xp:1500, diamonds:20},
+  {id:"blast-30", type:"blast", goal:30, gold:300, xp:120, diamonds:3},
+  {id:"blast-50", type:"blast", goal:50, gold:600, xp:250, diamonds:5},
+  {id:"cards-15", type:"cards", goal:15, gold:180, xp:70, diamonds:2},
+  {id:"cards-24", type:"cards", goal:24, gold:400, xp:180, diamonds:5},
+  {id:"perfect-5", type:"perfect", goal:5, gold:150, xp:70, diamonds:1},
+  {id:"perfect-15", type:"perfect", goal:15, gold:350, xp:150, diamonds:3},
+  {id:"perfect-30", type:"perfect", goal:30, gold:600, xp:300, diamonds:5},
+  {id:"perfect-60", type:"perfect", goal:60, gold:1000, xp:500, diamonds:8},
+  {id:"score-50000", type:"score", goal:50000, gold:200, xp:80, diamonds:1},
+  {id:"score-150000", type:"score", goal:150000, gold:500, xp:200, diamonds:3},
+  {id:"score-350000", type:"score", goal:350000, gold:900, xp:400, diamonds:7},
+  {id:"season-50", type:"season", goal:50, gold:600, xp:250, diamonds:5},
 ] as const;
-const challengeSchema = z.object({id:z.string(), type:z.enum(["levels","blast","cards","season"]), goal:z.number().int(), progress:z.number().int(), gold:z.number().int(),xp:z.number().int(),diamonds:z.number().int(),claimed:z.boolean()});
+const challengeSchema = z.object({id:z.string(), type:z.enum(["levels","blast","cards","season","perfect","score"]), goal:z.number().int(), progress:z.number().int(), gold:z.number().int(),xp:z.number().int(),diamonds:z.number().int(),claimed:z.boolean()});
 const challengesSchema=z.object({period:z.string(), ends_at:z.number().int(), challenges:z.array(challengeSchema)});
 export const seasonWindow=(date:Date)=>{
   const year=date.getUTCFullYear(), month=date.getUTCMonth();
@@ -179,12 +196,14 @@ export const seasonWindow=(date:Date)=>{
 const challengeReceipt=(type:string,id:string,period:string)=>type==="season"?`season:${period}:${id}`:`achievement:${id}`;
 async function challengesFor(tx:Executor, userID:string, wallet:Wallet, now:Date){
   const window=seasonWindow(now);
-  const [best]=await tx`select coalesce(max(highest_blast),0) as blast from rounds where user_id=${userID} and completed_at is not null`;
+  const [best]=await tx`select coalesce(max(highest_blast),0) as blast, coalesce(max(score),0) as score from rounds where user_id=${userID} and completed_at is not null`;
   const cards=new Set((await rewardedCards(tx,userID)).map(card=>Math.floor(card/3))).size;
   const results=await tx`select level,rules_version,won,max(score) as score from rounds where user_id=${userID} and completed_at>=${window.start} and completed_at<${window.end} group by level,rules_version,won`;
   const wins=new Set(results.filter(row=>Number(row.rules_version)>=12?row.won===true:Number(row.score)>=targetForLevel(Number(row.level),Number(row.rules_version))).map(row=>Number(row.level))).size;
   const claims=new Set((await tx`select request_id from wallet_transactions where user_id=${userID} and kind='challenge_reward'`).map(row=>String(row.request_id)));
-  const counts={levels:wallet.level-1,blast:Number(best?.blast??0),cards,season:wins};
+  const completed=await tx`select level,rules_version,max(score) as score from rounds where user_id=${userID} and completed_at is not null and (rules_version<12 or won is true) group by level,rules_version`;
+  const perfect=new Set(completed.filter(row=>starsForScore(Number(row.score),targetForLevel(Number(row.level),Number(row.rules_version)))===3).map(row=>Number(row.level))).size;
+  const counts={perfect,score:Number(best?.score??0),levels:wallet.level-1,blast:Number(best?.blast??0),cards,season:wins};
   return {period:window.period,ends_at:window.end.getTime(),challenges:challengeCatalog.map(challenge=>({...challenge,progress:Math.min(challenge.goal,counts[challenge.type]),claimed:claims.has(challengeReceipt(challenge.type,challenge.id,window.period))}))};
 }
 

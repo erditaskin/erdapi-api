@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, levelDiamondReward, collectionCardReward, extraFoldCostForRules, extraFoldGoldCostForRules, type Action } from "../src/katlapatla/engine.js";
+import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, candyKindsForLevel, levelDiamondReward, collectionCardReward, extraFoldCostForRules, extraFoldGoldCostForRules, type Action } from "../src/katlapatla/engine.js";
 import { parseConfig } from "../src/config.js";
 
 test("Previously issued version one rounds retain their original replay rules", () => {
@@ -172,4 +172,14 @@ test("v13 thunder seal charges without scoring and subsequent chain matches mobi
   assert.equal(extraFoldGoldCostForRules(13),520);
   assert.equal(extraFoldCostForRules(12),5);
   assert.equal(extraFoldCostForRules(13),10);
+});
+
+test("version fourteen unlocks new candy sprites and preserves the version thirteen catalog", () => {
+  assert.deepEqual(candyKindsForLevel(6,13), [0,1,2,3,4,5]);
+  assert.ok(candyKindsForLevel(6,14).includes(6));
+  for (const [level,kind] of [[7,20],[11,21],[17,22],[23,23]]) {
+    assert.ok(candyKindsForLevel(level!,14).includes(kind!));
+    assert.ok(!candyKindsForLevel(level!,13).includes(kind!));
+  }
+  for(let level=1;level<=100;level++) assert.ok(candyKindsForLevel(level,14).length<=8);
 });

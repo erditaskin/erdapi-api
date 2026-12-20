@@ -18,14 +18,14 @@ const player = z.object({
 const start = z.object({id: z.uuid(), seed: z.number().int().nonnegative()});
 const result = z.object({score: z.number().int().positive(), highestBlast: z.number().int().positive()});
 const card = z.strictObject({
-  kind: z.number().int().min(0).max(19),
+  kind: z.number().int().min(0).max(23),
   tier: z.number().int().min(0).max(2),
   openedAt: z.iso.datetime({offset: true}),
 });
 const save = z.strictObject({
   coins: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   level: z.number().int().positive().max(1000000000),
-  cards: z.array(card).max(60).refine(cards => new Set(cards.map(c => c.kind * 3 + c.tier)).size === cards.length),
+  cards: z.array(card).max(72).refine(cards => new Set(cards.map(c => c.kind * 3 + c.tier)).size === cards.length),
   records: z.array(z.strictObject({score: z.number().int().nonnegative(), layers: z.number().int().nonnegative()})).max(10),
 });
 const cloudRow = z.object({
@@ -124,12 +124,13 @@ export const registerKatlaPatla = (app: App) => {
     return {period: selectedPeriod, page: actualPage,count: Number(own.count),me: asPlayer(own, expanded),
       players: rows.filter(row => Math.floor((Number(row.rank)-1)/pageSize)===actualPage).map(row => asPlayer(row, expanded))};
   });
-  app.get("/v1/save", {schema: {querystring: z.object({catalog:z.literal("20").optional()}), response: {200: cloudRow.nullable(), ...errors}}}, async request => {
+  app.get("/v1/save", {schema: {querystring: z.object({catalog:z.enum(["20","24"]).optional()}), response: {200: cloudRow.nullable(), ...errors}}}, async request => {
     const {userID} = await requireSession(app, request);
     const [row] = await app.db`select user_id,1 as schema_version,revision::float8 as revision,payload,updated_at from game_saves where user_id=${userID}`;
     if (!row) return null;
     const parsed = cloudRow.parse({...row,updated_at: row.updated_at.toISOString()});
-    if (request.query.catalog !== "20") parsed.payload.cards = parsed.payload.cards.filter(card => card.kind < 8);
+    const limit = request.query.catalog === "24" ? 24 : request.query.catalog === "20" ? 20 : 8;
+    parsed.payload.cards = parsed.payload.cards.filter(card => card.kind < limit);
     return parsed;
   });
   app.put("/v1/save", {

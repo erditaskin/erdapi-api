@@ -47,8 +47,10 @@ export const openingSizeForLevel = (level: number, rules = 7) => rules < 7
   ? Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2)) : level <= 3 ? 5 : 4;
 
 const candyUnlockLevels = (rules: number) => rules < 7 ? [1,1,1,1,1,3,6,10] : [1,1,1,1,1,4,12,30];
-const catalogUnlocks = [1,1,1,1,1,4,12,30,16,22,28,36,42,48,54,60,66,72,78,84];
-export const candyKindsForLevel = (level: number) => {
+const legacyCatalogUnlocks = [1,1,1,1,1,4,12,30,16,22,28,36,42,48,54,60,66,72,78,84];
+const currentCatalogUnlocks = [1,1,1,1,1,4,6,9,12,15,18,21,24,28,32,36,40,44,48,52,7,11,17,23];
+export const candyKindsForLevel = (level: number, rules = 14) => {
+  const catalogUnlocks = rules >= 14 ? currentCatalogUnlocks : legacyCatalogUnlocks;
   const available = catalogUnlocks.flatMap((unlock,i)=>unlock<=level?[i]:[]);
   if (available.length<=8) return available;
   const rotating=available.filter(i=>i!==4);
@@ -57,7 +59,7 @@ export const candyKindsForLevel = (level: number) => {
   for(let i=0; chosen.size<8;i++) chosen.add(rotating[(Math.floor(level/3)+i)%rotating.length]!);
   return [...chosen];
 };
-export const candyCountForLevel = (level: number, rules = 7) => rules>=12?candyKindsForLevel(level).length:candyUnlockLevels(rules).filter(unlock => unlock <= level).length;
+export const candyCountForLevel = (level: number, rules = 7) => rules>=12?candyKindsForLevel(level,rules).length:candyUnlockLevels(rules).filter(unlock => unlock <= level).length;
 export const themeGroupForLevel=(level:number)=>level<=20?Math.floor((Math.max(1,level)-1)/10):2+Math.floor((level-21)/15);
 export const goldForStars=(stars:number)=>stars>0?60+stars*5:0;
 export const xpForStars=(stars:number)=>stars>0?25+stars*5:0;
@@ -77,7 +79,7 @@ export const collectionCardReward = (id: number) => id % 3 + 1;
 export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false, discoveredCards?: Set<number>) => {
   const random = new RoundRandom(seed);
   const candyCount = rulesVersion >= 5 ? candyCountForLevel(level, rulesVersion) : 5;
-  const activeKinds=candyKindsForLevel(level);
+  const activeKinds=candyKindsForLevel(level,rulesVersion);
   const spawn = (): Piece => ({
     kind: rulesVersion>=12?activeKinds[random.integer(activeKinds.length)]!:candyCount > 5 ? Math.floor(random.decimal() * candyCount) : random.integer(candyCount),
     layers: 1,
