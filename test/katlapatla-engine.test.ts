@@ -148,3 +148,15 @@ test("city rewards use the first two ten-level cities and fifteen-level cities f
   assert.deepEqual([10,20,30,35,40,50,65,80].map(level => levelDiamondReward(level, 11)), [10,10,2,10,2,10,10,10]);
   assert.deepEqual([10,20,30,35,40,50,65,80].map(level => levelDiamondReward(level, 10)), [10,10,10,2,10,10,2,10]);
 });
+
+test("v12 booster areas and fixed objectives match the mobile seeded board", () => {
+  const actions: Action[] = [
+    {type:"booster", booster:0, index:14},
+    {type:"booster", booster:1, index:14},
+    {type:"booster", booster:2, index:14},
+  ];
+  assert.deepEqual(replayRound(333, actions, 12, 10, true), {
+    score:960, highestBlast:1, objectivesComplete:false, won:false,
+  });
+  assert.throws(() => replayRound(333, [...actions, actions[0]!], 12, 10, true));
+});
