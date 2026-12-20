@@ -154,6 +154,40 @@ async function rewardedCards(tx: Executor, userID: string) {
   return rows.map(row => Number(String(row.request_id).slice(5))).filter(id => Number.isInteger(id) && id >= 0 && id < 60);
 }
 
+const challengeCatalog = [
+  {id:"levels-1", type:"levels", goal:1, gold:50, xp:20, diamonds:0},
+  {id:"levels-5", type:"levels", goal:5, gold:100, xp:40, diamonds:1},
+  {id:"levels-10", type:"levels", goal:10, gold:160, xp:60, diamonds:2},
+  {id:"levels-25", type:"levels", goal:25, gold:240, xp:100, diamonds:3},
+  {id:"levels-50", type:"levels", goal:50, gold:350, xp:150, diamonds:4},
+  {id:"blast-5", type:"blast", goal:5, gold:60, xp:20, diamonds:0},
+  {id:"blast-10", type:"blast", goal:10, gold:100, xp:40, diamonds:1},
+  {id:"blast-20", type:"blast", goal:20, gold:180, xp:80, diamonds:2},
+  {id:"cards-5", type:"cards", goal:5, gold:80, xp:30, diamonds:0},
+  {id:"cards-10", type:"cards", goal:10, gold:140, xp:50, diamonds:1},
+  {id:"cards-20", type:"cards", goal:20, gold:250, xp:100, diamonds:3},
+  {id:"season-3", type:"season", goal:3, gold:80, xp:30, diamonds:0},
+  {id:"season-10", type:"season", goal:10, gold:180, xp:70, diamonds:1},
+  {id:"season-25", type:"season", goal:25, gold:300, xp:120, diamonds:3},
+] as const;
+const challengeSchema = z.object({id:z.string(), type:z.enum(["levels","blast","cards","season"]), goal:z.number().int(), progress:z.number().int(), gold:z.number().int(),xp:z.number().int(),diamonds:z.number().int(),claimed:z.boolean()});
+const challengesSchema=z.object({period:z.string(), ends_at:z.number().int(), challenges:z.array(challengeSchema)});
+export const seasonWindow=(date:Date)=>{
+  const year=date.getUTCFullYear(), month=date.getUTCMonth();
+  return {period:`${year}-${String(month+1).padStart(2,"0")}`, start:new Date(Date.UTC(year,month,1)), end:new Date(Date.UTC(year,month+1,1))};
+};
+const challengeReceipt=(type:string,id:string,period:string)=>type==="season"?`season:${period}:${id}`:`achievement:${id}`;
+async function challengesFor(tx:Executor, userID:string, wallet:Wallet, now:Date){
+  const window=seasonWindow(now);
+  const [best]=await tx`select coalesce(max(highest_blast),0) as blast from rounds where user_id=${userID} and completed_at is not null`;
+  const cards=new Set((await rewardedCards(tx,userID)).map(card=>Math.floor(card/3))).size;
+  const results=await tx`select level,rules_version,won,max(score) as score from rounds where user_id=${userID} and completed_at>=${window.start} and completed_at<${window.end} group by level,rules_version,won`;
+  const wins=new Set(results.filter(row=>Number(row.rules_version)>=12?row.won===true:Number(row.score)>=targetForLevel(Number(row.level),Number(row.rules_version))).map(row=>Number(row.level))).size;
+  const claims=new Set((await tx`select request_id from wallet_transactions where user_id=${userID} and kind='challenge_reward'`).map(row=>String(row.request_id)));
+  const counts={levels:wallet.level-1,blast:Number(best?.blast??0),cards,season:wins};
+  return {period:window.period,ends_at:window.end.getTime(),challenges:challengeCatalog.map(challenge=>({...challenge,progress:Math.min(challenge.goal,counts[challenge.type]),claimed:claims.has(challengeReceipt(challenge.type,challenge.id,window.period))}))};
+}
+
 export function registerEconomy(app: App) {
   app.get(
     "/v1/economy/level-results",
@@ -384,6 +418,27 @@ export function registerEconomy(app: App) {
       });
     },
   );
+  app.get("/v1/economy/challenges", {schema:{response:{200:challengesSchema,...errors}}}, async request=>{
+    const {userID}=await requireSession(app,request);
+    return app.db.begin(async tx=>{await ownerLock(tx,userID);return challengesFor(tx,userID,await readWallet(tx,userID),new Date());});
+  });
+  app.post("/v1/economy/challenges/claim", {schema:{body:z.strictObject({id:z.string().max(40),period:z.string().regex(/^\d{4}-\d{2}$/)}),response:{200:walletSchema,...errors}}},async request=>{
+    const {userID}=await requireSession(app,request);
+    return app.db.begin(async tx=>{
+      await ownerLock(tx,userID);
+      const wallet=await readWallet(tx,userID), current=await challengesFor(tx,userID,wallet,new Date());
+      const challenge=current.challenges.find(item=>item.id===request.body.id);
+      if(!challenge || (challenge.type==="season" && request.body.period!==current.period)) throw new ApiError("validation");
+      if(challenge.claimed) return walletView(wallet);
+      if(challenge.progress<challenge.goal) throw new ApiError("conflict");
+      const receipt=challengeReceipt(challenge.type,challenge.id,current.period);
+      // The claim leaves the round event clock untouched and is protected by the owner lock.
+      const after={...wallet,gold:(wallet.gold??20)+challenge.gold,xp:(wallet.xp??0)+challenge.xp,diamonds:wallet.diamonds+challenge.diamonds};
+      await saveWallet(tx,userID,after);
+      await recordTransaction(tx,userID,receipt,"challenge_reward",hash(receipt),wallet,after);
+      return walletView(after);
+    });
+  });
   app.post(
     "/v1/economy/lives",
     {

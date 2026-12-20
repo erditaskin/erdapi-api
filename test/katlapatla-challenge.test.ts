@@ -1,0 +1,35 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {parseConfig} from '../src/config.js';
+import {connect} from '../src/db/client.js';
+import {buildApp} from '../src/http.js';
+import {ensureRankingProfile} from '../src/ranking.js';
+import {seasonWindow} from '../src/katlapatla/economy.js';
+
+test('season boundary is UTC and has a new receipt period',()=>{
+  const before=seasonWindow(new Date('2026-12-31T23:59:59Z'));
+  const after=seasonWindow(new Date('2027-01-01T00:00:00Z'));
+  assert.equal(before.period,'2026-12');assert.equal(before.end.toISOString(),'2027-01-01T00:00:00.000Z');assert.equal(after.period,'2027-01');
+});
+const database=process.env.KATLA_CHALLENGE_TEST_DATABASE_URL;
+test('Katla challenges grant verified achievements and season rewards once', {skip:!database},async()=>{
+  const parsed=new URL(database!);assert.equal(parsed.hostname,'127.0.0.1');assert.match(parsed.pathname,/^\/katlapatla_test_/);
+  const config=parseConfig({APP_TENANT:'katlapatla',NODE_ENV:'test',DATABASE_URL:database,LOG_LEVEL:'silent'});
+  const db=connect(config), app=await buildApp(config,db);
+  let owner:string|undefined;
+  try{
+    const login=await app.inject({method:'POST',url:'/v1/auth/guest',headers:{app:'katlapatla'},payload:{request_id:randomUUID()}});
+    assert.equal(login.statusCode,200,login.body);const session=login.json();owner=session.user.id;
+    const headers={app:'katlapatla',authorization:`Bearer ${session.access_token}`};
+    await db.begin(async tx=>{await ensureRankingProfile(tx,owner!,'en');await tx`insert into player_wallets(user_id,level) values (${owner!},6) on conflict(user_id) do update set level=6`;for(let level=1;level<=3;level++) await tx`insert into rounds(id,user_id,seed,rules_version,level,score,ranking_score,highest_blast,fingerprint,completed_at,won) values (${randomUUID()},${owner!},1,12,${level},24000,24000,7,'challenge_fixture',now(),true)`;});
+    const list=await app.inject({url:'/v1/economy/challenges',headers});assert.equal(list.statusCode,200,list.body);
+    const {period,challenges}=list.json();assert.equal(challenges.find((c:any)=>c.id==='levels-5').progress,5);assert.equal(challenges.find((c:any)=>c.id==='season-3').progress,3);
+    const claim=(id:string)=>app.inject({method:'POST',url:'/v1/economy/challenges/claim',headers,payload:{id,period}});
+    const a=await Promise.all([claim('levels-5'),claim('levels-5')]);for(const response of a)assert.equal(response.statusCode,200,response.body);
+    const season=await claim('season-3');assert.equal(season.statusCode,200,season.body);
+    assert.equal(season.json().gold,200);assert.equal(season.json().xp,70);assert.equal(season.json().diamonds,21);
+    assert.equal((await claim('levels-50')).statusCode,409);
+    const [row]=await db`select count(*)::int as count from wallet_transactions where user_id=${owner!} and kind='challenge_reward'`;assert.equal(row?.count,2);
+  }finally{await app.close();if(owner)await db`delete from users where id=${owner}`;await db.end();}
+});
