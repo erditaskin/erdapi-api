@@ -28,8 +28,10 @@ CREATE INDEX IF NOT EXISTS oauth_expiry ON oauth_attempts(expires_at);
 CREATE TABLE IF NOT EXISTS ranking_profiles (
   user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, number serial NOT NULL UNIQUE,
   username text, username_key text UNIQUE, name_revision integer NOT NULL DEFAULT 0,
-  avatar integer NOT NULL DEFAULT 3 CHECK(avatar BETWEEN 0 AND 8)
+  avatar integer NOT NULL DEFAULT 3 CHECK(avatar BETWEEN 0 AND 14)
 );
+ALTER TABLE ranking_profiles DROP CONSTRAINT IF EXISTS ranking_profiles_avatar_check;
+ALTER TABLE ranking_profiles ADD CONSTRAINT ranking_profiles_avatar_check CHECK(avatar BETWEEN 0 AND 14);
 CREATE TABLE IF NOT EXISTS ranking_name_reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), reporter_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   target_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE, name text NOT NULL, revision integer NOT NULL,
@@ -41,15 +43,16 @@ CREATE TABLE IF NOT EXISTS ranking_name_notices (
 );
 CREATE TABLE IF NOT EXISTS rounds (
   id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES ranking_profiles(user_id) ON DELETE CASCADE,
-  seed bigint NOT NULL CHECK(seed BETWEEN 0 AND 4294967295), rules_version smallint NOT NULL DEFAULT 3 CHECK(rules_version IN (1,2,3,4,5,6,7,8,9,10,11)), level integer NOT NULL DEFAULT 1 CHECK(level BETWEEN 1 AND 1000000000), created_at timestamptz NOT NULL DEFAULT now(),
+  seed bigint NOT NULL CHECK(seed BETWEEN 0 AND 4294967295), rules_version smallint NOT NULL DEFAULT 3 CHECK(rules_version BETWEEN 1 AND 12), level integer NOT NULL DEFAULT 1 CHECK(level BETWEEN 1 AND 1000000000), created_at timestamptz NOT NULL DEFAULT now(),
   score bigint CHECK(score>0), ranking_score bigint CHECK(ranking_score>=0 AND ranking_score<=score), highest_blast integer CHECK(highest_blast>0),fingerprint text,completed_at timestamptz,
   CHECK((completed_at IS NULL AND score IS NULL AND highest_blast IS NULL AND fingerprint IS NULL)
     OR (completed_at IS NOT NULL AND score IS NOT NULL AND highest_blast IS NOT NULL AND fingerprint IS NOT NULL))
 );
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS won boolean;
 ALTER TABLE rounds ADD COLUMN IF NOT EXISTS ranking_score bigint CHECK(ranking_score>=0 AND ranking_score<=score);
 ALTER TABLE rounds ADD COLUMN IF NOT EXISTS rules_version smallint NOT NULL DEFAULT 1;
 ALTER TABLE rounds DROP CONSTRAINT IF EXISTS rounds_rules_version_check;
-ALTER TABLE rounds ADD CONSTRAINT rounds_rules_version_check CHECK(rules_version IN (1,2,3,4,5,6,7,8,9,10,11));
+ALTER TABLE rounds ADD CONSTRAINT rounds_rules_version_check CHECK(rules_version BETWEEN 1 AND 12);
 ALTER TABLE rounds ALTER COLUMN rules_version SET DEFAULT 3;
 ALTER TABLE rounds ADD COLUMN IF NOT EXISTS level integer NOT NULL DEFAULT 1;
 ALTER TABLE rounds DROP CONSTRAINT IF EXISTS rounds_level_check;
@@ -65,6 +68,9 @@ CREATE TABLE IF NOT EXISTS player_wallets (
   user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   lives smallint NOT NULL DEFAULT 5 CHECK(lives BETWEEN 0 AND 5),
   diamonds integer NOT NULL DEFAULT 20 CHECK(diamonds>=0),
+  gold bigint NOT NULL DEFAULT 20 CHECK(gold>=0),
+  xp bigint NOT NULL DEFAULT 0 CHECK(xp>=0),
+  economy_v12_initialized boolean NOT NULL DEFAULT true,
   level integer NOT NULL DEFAULT 1 CHECK(level BETWEEN 1 AND 1000000000),
   refill_at timestamptz,
   event_at timestamptz,
@@ -80,8 +86,17 @@ CREATE TABLE IF NOT EXISTS wallet_transactions (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   request_id text NOT NULL, kind text NOT NULL, fingerprint text NOT NULL,
   life_delta smallint NOT NULL, diamond_delta integer NOT NULL,
+  gold_delta bigint NOT NULL DEFAULT 0, xp_delta bigint NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(user_id,request_id)
 );
+ALTER TABLE player_wallets ADD COLUMN IF NOT EXISTS gold bigint NOT NULL DEFAULT 20 CHECK(gold>=0);
+ALTER TABLE player_wallets ADD COLUMN IF NOT EXISTS xp bigint NOT NULL DEFAULT 0 CHECK(xp>=0);
+ALTER TABLE player_wallets ADD COLUMN IF NOT EXISTS economy_v12_initialized boolean NOT NULL DEFAULT false;
+UPDATE player_wallets w SET gold=GREATEST(w.gold,COALESCE((s.payload->>'coins')::bigint,20)),economy_v12_initialized=true FROM game_saves s WHERE s.user_id=w.user_id AND NOT w.economy_v12_initialized;
+UPDATE player_wallets SET economy_v12_initialized=true WHERE NOT economy_v12_initialized;
+ALTER TABLE player_wallets ALTER COLUMN economy_v12_initialized SET DEFAULT true;
+ALTER TABLE wallet_transactions ADD COLUMN IF NOT EXISTS gold_delta bigint NOT NULL DEFAULT 0;
+ALTER TABLE wallet_transactions ADD COLUMN IF NOT EXISTS xp_delta bigint NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS round_streams (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   device_id uuid NOT NULL, root bigint NOT NULL CHECK(root BETWEEN 0 AND 4294967295),

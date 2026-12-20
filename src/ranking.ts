@@ -4,6 +4,9 @@ import type { App } from "./http.js";
 import { requireSession } from "./sessions.js";
 
 const avatar = z.number().int().min(0).max(8);
+
+// Clients with the original nine-avatar catalog cannot display newer IDs.
+export const rankingAvatarForClient = (id: number, expanded: boolean) => !expanded && id > 8 ? 5 : id;
 const player = z.object({
   id: z.number().int().positive(),
   name: z.string(),
@@ -116,7 +119,8 @@ export const registerRanking = (app: App) => {
   registerRankingProfileRoutes(app);
 };
 
-export const registerRankingProfileRoutes = (app: App) => {
+export const registerRankingProfileRoutes = (app: App, avatarMax = 8) => {
+  const profileAvatar = avatarMax === 8 ? avatar : z.number().int().min(0).max(avatarMax);
   app.post("/v1/ranking/reports", {
     config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
     schema: { body: z.strictObject({ player: z.number().int().positive().max(2147483647), revision: z.number().int().nonnegative().max(2147483647) }) },
@@ -153,10 +157,13 @@ export const registerRankingProfileRoutes = (app: App) => {
   });
 
   app.put("/v1/ranking/profile", {
-    schema: { body: z.object({ name: z.string().min(1).max(80), avatar }).strict(),
-      response: { 200: z.object({ name: z.string(), avatar }) } },
+    schema: { querystring: z.object({ avatar_set: z.literal("15").optional() }),
+      body: z.object({ name: z.string().min(1).max(80), avatar: profileAvatar }).strict(),
+      response: { 200: z.object({ name: z.string(), avatar: profileAvatar }) } },
   }, async (request) => {
     const { userID } = await requireSession(app, request);
+    const expanded = avatarMax > 8 && request.query.avatar_set === "15";
+    if (!expanded && request.body.avatar > 8) throw new ApiError("validation");
     const name = request.body.name.trim().normalize("NFKC");
     const key = name.replace(/İ/g, "i").replace(/ı/g, "i").toLowerCase().normalize("NFKC");
     if (!/^[\p{L}\p{N}_-]{3,20}$/u.test(name)) throw new ApiError("validation");
@@ -164,14 +171,17 @@ export const registerRankingProfileRoutes = (app: App) => {
       return await app.db.begin(async (tx) => {
         await ensureRankingProfile(tx, userID, request.headers["accept-language"]);
         await ownerLock(tx, userID);
-        const [existing] = await tx`select number,username_key from ranking_profiles where user_id=${userID}`;
+        const [existing] = await tx`select number,username_key,avatar from ranking_profiles where user_id=${userID}`;
         const reserved = /^(oyuncu|player)\d+$/.test(key);
         if (reserved && key !== existing?.username_key) throw new ApiError("conflict");
-        const [updated] = await tx`update ranking_profiles p set username=${name},username_key=${key},avatar=${request.body.avatar},
+        const priorAvatar = Number(existing?.avatar ?? 0);
+        const selectedAvatar = !expanded && priorAvatar > 8 && request.body.avatar === rankingAvatarForClient(priorAvatar, false)
+          ? priorAvatar : request.body.avatar;
+        const [updated] = await tx`update ranking_profiles p set username=${name},username_key=${key},avatar=${selectedAvatar},
           name_revision=p.name_revision + (p.username is distinct from ${name})::integer
           from users u where p.user_id=${userID} and u.id=p.user_id and u.status='active' and not u.deleted returning p.avatar`;
         if (!updated) throw new ApiError("unauthenticated");
-        return { name, avatar: Number(updated.avatar) };
+        return { name, avatar: rankingAvatarForClient(Number(updated.avatar), expanded) };
       });
     } catch (error) {
       if (typeof error === "object" && error && "code" in error && error.code === "23505") throw new ApiError("conflict");

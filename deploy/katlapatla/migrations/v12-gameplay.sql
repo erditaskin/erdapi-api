@@ -1,0 +1,14 @@
+BEGIN;
+SET LOCAL search_path = katlapatla, pg_catalog;
+ALTER TABLE rounds DROP CONSTRAINT IF EXISTS rounds_rules_version_check;
+ALTER TABLE rounds ADD CONSTRAINT rounds_rules_version_check CHECK(rules_version BETWEEN 1 AND 12);
+ALTER TABLE rounds ADD COLUMN IF NOT EXISTS won boolean;
+ALTER TABLE player_wallets ADD COLUMN IF NOT EXISTS gold bigint NOT NULL DEFAULT 20 CHECK(gold>=0);
+ALTER TABLE player_wallets ADD COLUMN IF NOT EXISTS xp bigint NOT NULL DEFAULT 0 CHECK(xp>=0);
+ALTER TABLE player_wallets ADD COLUMN IF NOT EXISTS economy_v12_initialized boolean NOT NULL DEFAULT false;
+UPDATE player_wallets w SET gold=GREATEST(w.gold,COALESCE((s.payload->>'coins')::bigint,20)),economy_v12_initialized=true FROM game_saves s WHERE s.user_id=w.user_id AND NOT w.economy_v12_initialized;
+UPDATE player_wallets SET economy_v12_initialized=true WHERE NOT economy_v12_initialized;
+ALTER TABLE player_wallets ALTER COLUMN economy_v12_initialized SET DEFAULT true;
+ALTER TABLE wallet_transactions ADD COLUMN IF NOT EXISTS gold_delta bigint NOT NULL DEFAULT 0;
+ALTER TABLE wallet_transactions ADD COLUMN IF NOT EXISTS xp_delta bigint NOT NULL DEFAULT 0;
+COMMIT;

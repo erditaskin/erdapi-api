@@ -4,20 +4,25 @@ import { ApiError, errors, hash, ownerLock, type Executor } from "../core.js";
 import type { App } from "../http.js";
 import { ensureRankingProfile } from "../ranking.js";
 import { readDevice, requireSession } from "../sessions.js";
-import { actionSchema, replayRound, targetForLevel, collectionCardReward, levelDiamondReward, extraFoldCost, type Action } from "./engine.js";
+import { actionSchema, replayRound, targetForLevel, collectionCardReward, levelDiamondReward, extraFoldCostForRules, extraFoldGoldCost, goldForStars, xpForStars, type Action } from "./engine.js";
 
 export const refillInterval = 30 * 60 * 1000;
 export const walletSchema = z.object({
   lives: z.number().int().min(0).max(5),
   diamonds: z.number().int().nonnegative(),
+  gold: z.number().int().nonnegative().optional(),
+  xp: z.number().int().nonnegative().optional(),
   level: z.number().int().positive(),
   refill_at: z.number().int().nullable(),
   server_time: z.number().int(),
-  rewarded_cards: z.array(z.number().int().min(0).max(23)).optional(),
+  rewarded_cards: z.array(z.number().int().min(0).max(59)).optional(),
+  exceptional_groups:z.array(z.number().int().nonnegative()).optional(),
 });
 type Wallet = {
   lives: number;
   diamonds: number;
+  gold?: number;
+  xp?: number;
   level: number;
   refillAt: number | null;
   eventAt: number | null;
@@ -57,18 +62,20 @@ export const roundSeed = (root: number, sequence: number) =>
 export async function readWallet(tx: Executor, owner: string): Promise<Wallet> {
   await tx`insert into player_wallets (user_id) values (${owner}) on conflict (user_id) do nothing`;
   const [row] =
-    await tx`select lives,diamonds,level,refill_at,event_at from player_wallets where user_id=${owner} for update`;
+    await tx`select lives,diamonds,gold,xp,level,refill_at,event_at from player_wallets where user_id=${owner} for update`;
   if (!row) throw new ApiError("internal");
   return {
     lives: Number(row.lives),
     diamonds: Number(row.diamonds),
+    gold: Number(row.gold ?? 20),
+    xp: Number(row.xp ?? 0),
     level: Number(row.level),
     refillAt: row.refill_at ? row.refill_at.getTime() : null,
     eventAt: row.event_at ? row.event_at.getTime() : null,
   };
 }
 export async function saveWallet(tx: Executor, owner: string, wallet: Wallet) {
-  await tx`update player_wallets set lives=${wallet.lives}, diamonds=${wallet.diamonds},
+  await tx`update player_wallets set lives=${wallet.lives}, diamonds=${wallet.diamonds}, gold=${wallet.gold ?? 20}, xp=${wallet.xp ?? 0},
     level=${wallet.level}, refill_at=${wallet.refillAt === null ? null : new Date(wallet.refillAt)},
     event_at=${wallet.eventAt === null ? null : new Date(wallet.eventAt)} where user_id=${owner}`;
 }
@@ -77,6 +84,8 @@ export const walletView = (wallet: Wallet, now = Date.now()) => {
   return {
     lives: current.lives,
     diamonds: current.diamonds,
+    gold: current.gold ?? 20,
+    xp: current.xp ?? 0,
     level: current.level,
     refill_at: current.refillAt,
     server_time: now,
@@ -91,8 +100,8 @@ export async function recordTransaction(
   before: Wallet,
   after: Wallet,
 ) {
-  await tx`insert into wallet_transactions(user_id,request_id,kind,fingerprint,life_delta,diamond_delta)
-    values (${owner},${id},${kind},${fingerprint},${after.lives - before.lives},${after.diamonds - before.diamonds})`;
+  await tx`insert into wallet_transactions(user_id,request_id,kind,fingerprint,life_delta,diamond_delta,gold_delta,xp_delta)
+    values (${owner},${id},${kind},${fingerprint},${after.lives - before.lives},${after.diamonds - before.diamonds},${(after.gold??20)-(before.gold??20)},${(after.xp??0)-(before.xp??0)})`;
 }
 const streamSchema = z.object({
   root: z.number().int().min(0).max(4294967295),
@@ -108,7 +117,8 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12)]).optional(),
+  continuation_currency: z.enum(["gold","diamonds"]).optional(),
 });
 const roundResult = z.object({
   wallet: walletSchema,
@@ -116,6 +126,8 @@ const roundResult = z.object({
   highestBlast: z.number().int().nonnegative(),
   won: z.boolean(),
   earned_diamonds: z.number().int().nonnegative().optional(),
+  earned_gold: z.number().int().nonnegative().optional(),
+  earned_xp: z.number().int().nonnegative().optional(),
 });
 export const starsForScore = (score: number, target: number) =>
   score < target
@@ -134,12 +146,12 @@ async function lockRoundStream(tx: Executor, userID: string, deviceID: string, r
   } else if (Number(stream?.root) !== root) throw new ApiError("conflict");
   if (Number(stream?.next_sequence) !== sequence || level > wallet.level) throw new ApiError("conflict");
 }
-const continuationFingerprint = (id: string, device: string, root: number, sequence: number, level: number, actions: Action[]) =>
-  hash(JSON.stringify({ id, device, root, sequence, level, actions }));
-const continuationBody = roundBody.pick({ id: true, root: true, sequence: true, level: true, actions: true });
+const continuationFingerprint = (id: string, device: string, root: number, sequence: number, level: number, actions: Action[], rules=10, currency:"gold"|"diamonds"="diamonds") =>
+  hash(JSON.stringify({ id, device, root, sequence, level, actions, ...(rules>=12?{rules,currency}:{}) }));
+const continuationBody = roundBody.pick({ id: true, root: true, sequence: true, level: true, actions: true, rules_version: true }).extend({currency:z.enum(["gold","diamonds"]).optional()});
 async function rewardedCards(tx: Executor, userID: string) {
   const rows = await tx`select request_id from wallet_transactions where user_id=${userID} and kind in ('card_reward','card_legacy')`;
-  return rows.map(row => Number(String(row.request_id).slice(5))).filter(id => Number.isInteger(id) && id >= 0 && id < 24);
+  return rows.map(row => Number(String(row.request_id).slice(5))).filter(id => Number.isInteger(id) && id >= 0 && id < 60);
 }
 
 export function registerEconomy(app: App) {
@@ -163,7 +175,7 @@ export function registerEconomy(app: App) {
       const { userID } = await requireSession(app, request);
       const rows =
         await app.db`select level,rules_version,max(score) as score from rounds
-        where user_id=${userID} and completed_at is not null
+        where user_id=${userID} and completed_at is not null and (rules_version<12 or won is true)
         group by level,rules_version order by level`;
       const best = new Map<
         number,
@@ -197,7 +209,8 @@ export function registerEconomy(app: App) {
         await ownerLock(tx, userID);
         // Return computed regeneration without advancing the event clock. An offline
         // attempt arriving later still settles against its original timestamp.
-        return { ...walletView(await readWallet(tx, userID)), rewarded_cards: await rewardedCards(tx, userID) };
+        const exceptional=await tx`select request_id from wallet_transactions where user_id=${userID} and kind='exceptional_reward'`;
+        return { ...walletView(await readWallet(tx, userID)), rewarded_cards: await rewardedCards(tx, userID), exceptional_groups:exceptional.map(row=>Number(String(row.request_id).split(':')[1])).filter(Number.isSafeInteger) };
       });
     },
   );
@@ -229,7 +242,10 @@ export function registerEconomy(app: App) {
       if (!device) throw new ApiError("validation");
       const body = request.body;
       const receiptID = "continue:" + device.id + ":" + body.sequence;
-      const fingerprint = continuationFingerprint(body.id, device.id, body.root, body.sequence, body.level, body.actions);
+      const rulesVersion=body.rules_version??10;
+      const currency=body.currency??"diamonds";
+      if(rulesVersion<10||(rulesVersion<12&&currency!=="diamonds"))throw new ApiError("validation");
+      const fingerprint = continuationFingerprint(body.id, device.id, body.root, body.sequence, body.level, body.actions,rulesVersion,currency);
       return app.db.begin(async tx => {
         await ownerLock(tx, userID);
         const wallet = await readWallet(tx, userID);
@@ -240,12 +256,13 @@ export function registerEconomy(app: App) {
         }
         await lockRoundStream(tx, userID, device.id, body.root, body.sequence, body.level, wallet);
         if (body.actions.some(action => action.type === "continue")) throw new ApiError("validation");
-        const verified = replayRound(roundSeed(body.root, body.sequence), body.actions, 10, body.level);
-        if (verified.score >= targetForLevel(body.level, 10)) throw new ApiError("validation");
+        const verified = replayRound(roundSeed(body.root, body.sequence), body.actions, rulesVersion, body.level);
+        if (rulesVersion>=12?verified.won===true:verified.score >= targetForLevel(body.level, rulesVersion)) throw new ApiError("validation");
         const now = Date.now();
         const before = regenerate(wallet, now);
-        if (before.diamonds < extraFoldCost || (before.lives === 0 && body.level >= before.level)) throw new ApiError("conflict");
-        const after = { ...before, diamonds: before.diamonds - extraFoldCost, eventAt: now };
+        const cost=currency==="gold"?extraFoldGoldCost:extraFoldCostForRules(rulesVersion);
+        if ((currency==="gold"?(before.gold??20)<cost:before.diamonds<cost) || (before.lives === 0 && body.level >= before.level)) throw new ApiError("conflict");
+        const after = { ...before, gold:(before.gold??20)-(currency==="gold"?cost:0),diamonds: before.diamonds - (currency==="diamonds"?cost:0), eventAt: now };
         await saveWallet(tx, userID, after);
         await recordTransaction(tx, userID, receiptID, "extra_moves", fingerprint, before, after);
         return walletView(after);
@@ -272,10 +289,12 @@ export function registerEconomy(app: App) {
         if (previous) {
           if (previous.fingerprint !== fingerprint)
             throw new ApiError("idempotency_mismatch");
-          const [transaction] = await tx`select diamond_delta from wallet_transactions where user_id=${userID} and request_id=${body.id}`;
+          const [transaction] = await tx`select diamond_delta,gold_delta,xp_delta from wallet_transactions where user_id=${userID} and request_id=${body.id}`;
           return {
             wallet: walletView(wallet),
             earned_diamonds: Math.max(0, Number(transaction?.diamond_delta ?? 0)),
+            earned_gold: Math.max(0, Number(transaction?.gold_delta ?? 0)),
+            earned_xp: Math.max(0, Number(transaction?.xp_delta ?? 0)),
             score: Number(previous.score),
             highestBlast: Number(previous.highest_blast),
             won: previous.won as boolean,
@@ -285,7 +304,7 @@ export function registerEconomy(app: App) {
         const continuationIndex = body.actions.findIndex(action => action.type === "continue");
         const [continuation] = await tx`select fingerprint from wallet_transactions where user_id=${userID} and request_id=${"continue:" + device.id + ":" + body.sequence} and kind='extra_moves'`;
         if (continuationIndex >= 0) {
-          if (!continuation || rulesVersion < 10 || continuation.fingerprint !== continuationFingerprint(body.id, device.id, body.root, body.sequence, body.level, body.actions.slice(0, continuationIndex))) throw new ApiError("conflict");
+          if (!continuation || rulesVersion < 10 || continuation.fingerprint !== continuationFingerprint(body.id, device.id, body.root, body.sequence, body.level, body.actions.slice(0, continuationIndex),rulesVersion,body.continuation_currency??"diamonds")) throw new ApiError("conflict");
         } else if (continuation) throw new ApiError("conflict");
         if (!body.abandoned && body.actions.length === 0)
           throw new ApiError("validation");
@@ -300,7 +319,7 @@ export function registerEconomy(app: App) {
           rulesVersion >= 10 ? discoveries : undefined,
         );
         const won =
-          !body.abandoned && verified.score >= targetForLevel(body.level, rulesVersion);
+          !body.abandoned && (rulesVersion>=12?verified.won===true:verified.score >= targetForLevel(body.level, rulesVersion));
         const now = Date.now();
         const event = Math.max(
           wallet.eventAt ?? 0,
@@ -308,7 +327,21 @@ export function registerEconomy(app: App) {
         );
         const before = regenerate(wallet, event);
         let after = settleRoundLives(before, event, body.level, won, rulesVersion);
-        let earned = 0;
+        let earned = 0, earnedGold=0, earnedXp=0;
+        if(rulesVersion>=12 && won) {
+          const previousRows=await tx`select rules_version,max(score) as score from rounds where user_id=${userID} and level=${body.level} and completed_at is not null and (rules_version<12 or won is true) group by rules_version`;
+          const previousStars=previousRows.reduce((best,row)=>Math.max(best,starsForScore(Number(row.score),targetForLevel(body.level,Number(row.rules_version)))),0);
+          const stars=starsForScore(verified.score,targetForLevel(body.level,rulesVersion));
+          if(stars>previousStars) {
+            earnedGold=goldForStars(stars)-goldForStars(previousStars);
+            earnedXp=xpForStars(stars)-xpForStars(previousStars);
+          }
+          if(verified.score>=targetForLevel(body.level,rulesVersion)*3) {
+            const key="exceptional:"+Math.floor((body.level-1)/5);
+            const [marker]=await tx`insert into wallet_transactions(user_id,request_id,kind,fingerprint,life_delta,diamond_delta) values (${userID},${key},'exceptional_reward',${hash(key)},0,0) on conflict do nothing returning request_id`;
+            if(marker)earned++;
+          }
+        }
         if (won && body.level === after.level) {
           after.level++;
           earned += rulesVersion >= 10 ? levelDiamondReward(body.level, rulesVersion) : body.level % 10 === 0 ? 5 : 0;
@@ -316,9 +349,9 @@ export function registerEconomy(app: App) {
         for (const card of discoveries) {
           const [marker] = await tx`insert into wallet_transactions(user_id,request_id,kind,fingerprint,life_delta,diamond_delta)
             values (${userID},${"card:" + card},'card_reward',${hash(String(card))},0,0) on conflict do nothing returning request_id`;
-          if (marker) earned += collectionCardReward(card);
+          if (marker && rulesVersion < 12) earned += collectionCardReward(card);
         }
-        after = { ...after, diamonds: after.diamonds + earned, eventAt: event };
+        after = { ...after, diamonds: after.diamonds + earned, gold:(after.gold??20)+earnedGold,xp:(after.xp??0)+earnedXp,eventAt: event };
         await saveWallet(tx, userID, after);
         await recordTransaction(
           tx,
@@ -343,11 +376,11 @@ export function registerEconomy(app: App) {
             previousBest = Number(best?.score ?? 0);
           }
           const credit = rankingCredit(verified.score, previousBest);
-          await tx`insert into rounds(id,user_id,seed,rules_version,level,score,ranking_score,highest_blast,fingerprint,completed_at)
-          values (${body.id},${userID},${seed},${rulesVersion},${body.level},${verified.score},${credit},${verified.highestBlast},${fingerprint},${new Date(event)})`;
+          await tx`insert into rounds(id,user_id,seed,rules_version,level,score,ranking_score,highest_blast,fingerprint,completed_at,won)
+          values (${body.id},${userID},${seed},${rulesVersion},${body.level},${verified.score},${credit},${verified.highestBlast},${fingerprint},${new Date(event)},${won})`;
         }
         await tx`update round_streams set next_sequence=next_sequence+1 where user_id=${userID} and device_id=${device.id}`;
-        return { wallet: walletView(after), ...verified, won, earned_diamonds: earned };
+        return { wallet: walletView(after), ...verified, won, earned_diamonds: earned, earned_gold:earnedGold, earned_xp:earnedXp };
       });
     },
   );

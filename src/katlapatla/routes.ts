@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { ApiError, errors, hash, ownerLock } from "../core.js";
 import type { App } from "../http.js";
-import { ensureRankingProfile, registerRankingProfileRoutes } from "../ranking.js";
+import { ensureRankingProfile, rankingAvatarForClient, registerRankingProfileRoutes } from "../ranking.js";
 import { requireSession } from "../sessions.js";
 import { actionsSchema, replayRound } from "./engine.js";
 import { registerEconomy } from "./economy.js";
@@ -18,14 +18,14 @@ const player = z.object({
 const start = z.object({id: z.uuid(), seed: z.number().int().nonnegative()});
 const result = z.object({score: z.number().int().positive(), highestBlast: z.number().int().positive()});
 const card = z.strictObject({
-  kind: z.number().int().min(0).max(7),
+  kind: z.number().int().min(0).max(19),
   tier: z.number().int().min(0).max(2),
   openedAt: z.iso.datetime({offset: true}),
 });
 const save = z.strictObject({
   coins: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   level: z.number().int().positive().max(1000000000),
-  cards: z.array(card).max(24).refine(cards => new Set(cards.map(c => c.kind * 3 + c.tier)).size === cards.length),
+  cards: z.array(card).max(60).refine(cards => new Set(cards.map(c => c.kind * 3 + c.tier)).size === cards.length),
   records: z.array(z.strictObject({score: z.number().int().nonnegative(), layers: z.number().int().nonnegative()})).max(10),
 });
 const cloudRow = z.object({
@@ -33,14 +33,14 @@ const cloudRow = z.object({
   payload: save, updated_at: z.iso.datetime(),
 });
 const write = z.object({kind: z.enum(["saved", "conflict"]), revision: z.number().int().nonnegative()});
-const asPlayer = (row: Record<string, unknown>) => player.parse({
+const asPlayer = (row: Record<string, unknown>, expanded: boolean) => player.parse({
   id: Number(row.number), name: row.username, nameRevision: Number(row.name_revision),
-  reportedByMe: row.reported_by_me === true, avatar: Number(row.avatar),
+  reportedByMe: row.reported_by_me === true, avatar: rankingAvatarForClient(Number(row.avatar), expanded),
   rank: Number(row.rank), score: Number(row.total),
 });
 
 export const registerKatlaPatla = (app: App) => {
-  registerRankingProfileRoutes(app);
+  registerRankingProfileRoutes(app, 14);
   registerEconomy(app);
   registerKatlaMonetization(app);
   app.post("/v1/rounds", {
@@ -85,13 +85,14 @@ export const registerKatlaPatla = (app: App) => {
   });
   app.get("/v1/ranking", {
     schema: {
-      querystring: z.object({period: period.default("month"), page: z.coerce.number().int().min(0).max(100000).default(0), near: z.literal("me").optional()}),
+      querystring: z.object({period: period.default("month"), page: z.coerce.number().int().min(0).max(100000).default(0), near: z.literal("me").optional(), avatar_set: z.literal("15").optional()}),
       response: {200: z.object({period, page: z.number(), count: z.number(), me: player, players: z.array(player)}), ...errors},
     },
   }, async request => {
     const {userID} = await requireSession(app, request);
     await app.db.begin(tx => ensureRankingProfile(tx, userID, request.headers["accept-language"]));
-    const {period: selectedPeriod, page, near} = request.query;
+    const {period: selectedPeriod, page, near, avatar_set: avatarSet} = request.query;
+    const expanded = avatarSet === "15";
     const rows = await app.db`
       with totals as (
         select p.number,p.user_id,p.username,p.name_revision,p.avatar,
@@ -120,13 +121,16 @@ export const registerKatlaPatla = (app: App) => {
     const own = rows.find(row => row.mine);
     if (!own) throw new ApiError("not_found");
     const actualPage = Number(own.page);
-    return {period: selectedPeriod, page: actualPage,count: Number(own.count),me: asPlayer(own),
-      players: rows.filter(row => Math.floor((Number(row.rank)-1)/pageSize)===actualPage).map(asPlayer)};
+    return {period: selectedPeriod, page: actualPage,count: Number(own.count),me: asPlayer(own, expanded),
+      players: rows.filter(row => Math.floor((Number(row.rank)-1)/pageSize)===actualPage).map(row => asPlayer(row, expanded))};
   });
-  app.get("/v1/save", {schema: {response: {200: cloudRow.nullable(), ...errors}}}, async request => {
+  app.get("/v1/save", {schema: {querystring: z.object({catalog:z.literal("20").optional()}), response: {200: cloudRow.nullable(), ...errors}}}, async request => {
     const {userID} = await requireSession(app, request);
     const [row] = await app.db`select user_id,1 as schema_version,revision::float8 as revision,payload,updated_at from game_saves where user_id=${userID}`;
-    return row ? cloudRow.parse({...row,updated_at: row.updated_at.toISOString()}) : null;
+    if (!row) return null;
+    const parsed = cloudRow.parse({...row,updated_at: row.updated_at.toISOString()});
+    if (request.query.catalog !== "20") parsed.payload.cards = parsed.payload.cards.filter(card => card.kind < 8);
+    return parsed;
   });
   app.put("/v1/save", {
     schema: {body: z.strictObject({expected_revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER-1),
@@ -142,11 +146,20 @@ export const registerKatlaPatla = (app: App) => {
         if (receipt.fingerprint !== fingerprint) throw new ApiError("idempotency_mismatch");
         return {kind:"saved" as const,revision:Number(receipt.revision)};
       }
-      const [current] = await tx`select revision from game_saves where user_id=${userID}`;
+      const [current] = await tx`select revision,payload from game_saves where user_id=${userID}`;
       const revision = Number(current?.revision ?? 0);
       if (body.expected_revision !== revision) return {kind:"conflict" as const,revision};
       await tx`insert into game_save_history (user_id,revision,payload) select user_id,revision,payload from game_saves where user_id=${userID}`;
-      await tx`insert into game_saves (user_id,revision,payload) values (${userID},${revision+1},${tx.json(body.save_payload)})
+      // Older app builds cannot represent cards beyond the original eight kinds.
+      const cards = new Map(body.save_payload.cards.map(card => [card.kind * 3 + card.tier, card]));
+      if (current?.payload) {
+        for (const card of save.parse(current.payload).cards) {
+          const key = card.kind * 3 + card.tier;
+          if (card.kind >= 8 && !cards.has(key)) cards.set(key, card);
+        }
+      }
+      const snapshot = { ...body.save_payload, cards: [...cards.values()] };
+      await tx`insert into game_saves (user_id,revision,payload) values (${userID},${revision+1},${tx.json(snapshot)})
         on conflict(user_id) do update set revision=excluded.revision,payload=excluded.payload,updated_at=now()`;
       await tx`insert into game_save_receipts (user_id,request_id,fingerprint,revision) values (${userID},${body.request_id},${fingerprint},${revision+1})`;
       await tx`delete from game_save_history where user_id=${userID} and revision < ${revision+1-10}`;

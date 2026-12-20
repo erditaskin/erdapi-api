@@ -10,10 +10,11 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("fold"), from: index, to: index }),
   z.strictObject({ type: z.literal("blast"), index }),
   z.strictObject({ type: z.literal("continue") }),
+  z.strictObject({ type: z.literal("booster"), booster: z.number().int().min(0).max(2), index }),
 ]);
 export const actionsSchema = z.array(actionSchema).min(1).max(4096);
 export type Action = z.infer<typeof actionSchema>;
-type Piece = { kind: number; layers: number; foldBonus?: number };
+type Piece = { kind: number; layers: number; foldBonus?: number; objective?: number };
 
 class RoundRandom {
   constructor(private state: number) {}
@@ -46,38 +47,67 @@ export const openingSizeForLevel = (level: number, rules = 7) => rules < 7
   ? Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2)) : level <= 3 ? 5 : 4;
 
 const candyUnlockLevels = (rules: number) => rules < 7 ? [1,1,1,1,1,3,6,10] : [1,1,1,1,1,4,12,30];
-export const candyCountForLevel = (level: number, rules = 7) => candyUnlockLevels(rules).filter(unlock => unlock <= level).length;
+const catalogUnlocks = [1,1,1,1,1,4,12,30,16,22,28,36,42,48,54,60,66,72,78,84];
+export const candyKindsForLevel = (level: number) => {
+  const available = catalogUnlocks.flatMap((unlock,i)=>unlock<=level?[i]:[]);
+  if (available.length<=8) return available;
+  const rotating=available.filter(i=>i!==4);
+  const latest=rotating.reduce((a,b)=>catalogUnlocks[a]!>=catalogUnlocks[b]!?a:b);
+  const chosen=new Set([4,latest]);
+  for(let i=0; chosen.size<8;i++) chosen.add(rotating[(Math.floor(level/3)+i)%rotating.length]!);
+  return [...chosen];
+};
+export const candyCountForLevel = (level: number, rules = 7) => rules>=12?candyKindsForLevel(level).length:candyUnlockLevels(rules).filter(unlock => unlock <= level).length;
+export const themeGroupForLevel=(level:number)=>level<=20?Math.floor((Math.max(1,level)-1)/10):2+Math.floor((level-21)/15);
+export const goldForStars=(stars:number)=>stars>0?60+stars*5:0;
+export const xpForStars=(stars:number)=>stars>0?25+stars*5:0;
+
 
 export const extraFoldMoves = 3;
 export const extraFoldCost = 4;
+export const extraFoldGoldCost = 240;
+export const extraFoldMovesForRules=(rules:number)=>rules>=12?10:extraFoldMoves;
+export const extraFoldCostForRules=(rules:number)=>rules>=12?5:extraFoldCost;
 export const isCityEnd = (level: number) => level <= 20 ? level % 10 === 0 : (level - 20) % 15 === 0;
 export const levelDiamondReward = (level: number, rules = 11) =>
-  (level % 5 === 0 ? 2 : 0) + ((rules >= 11 ? isCityEnd(level) : level % 10 === 0) ? 8 : 0);
+  rules>=12?(isCityEnd(level)?5:0):(level % 5 === 0 ? 2 : 0) + ((rules >= 11 ? isCityEnd(level) : level % 10 === 0) ? 8 : 0);
 export const collectionCardReward = (id: number) => id % 3 + 1;
 
 export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false, discoveredCards?: Set<number>) => {
   const random = new RoundRandom(seed);
   const candyCount = rulesVersion >= 5 ? candyCountForLevel(level, rulesVersion) : 5;
+  const activeKinds=candyKindsForLevel(level);
   const spawn = (): Piece => ({
-    kind: candyCount > 5 ? Math.floor(random.decimal() * candyCount) : random.integer(candyCount),
+    kind: rulesVersion>=12?activeKinds[random.integer(activeKinds.length)]!:candyCount > 5 ? Math.floor(random.decimal() * candyCount) : random.integer(candyCount),
     layers: 1,
   });
   const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
   const opening = [14, 15, 21, 16, 27];
   for (const i of opening.slice(0, rulesVersion >= 4 ? openingSizeForLevel(level, rulesVersion) : opening.length)) cells[i] = {kind: 4, layers: 1};
-  if (rulesVersion >= 5 && level > 1 && candyUnlockLevels(rulesVersion).includes(level)) {
+  if (rulesVersion >= 5 && rulesVersion < 12 && level > 1 && candyUnlockLevels(rulesVersion).includes(level)) {
     cells[0] = {kind: candyCount - 1, layers: 1};
     cells[1] = {kind: candyCount - 1, layers: 1};
+  }
+  if (rulesVersion>=12 && level>=4) {
+    const base=(themeGroupForLevel(level)%5)*10;
+    const goals=new Map([[base+level%10,level<8?1:2]]);
+    if(level>=8)goals.set(base+(level+3)%10,level<20?1:2);
+    const slots=[8,10,20,23,31,34,38,41,3,44];
+    let cursor=level*3;
+    for(const [id,count] of goals) for(let n=0;n<count;n++) {
+      const i=slots[cursor++%slots.length]!;cells[i]={kind:cells[i]!.kind,layers:1,objective:id};
+    }
   }
   let moves = rulesVersion >= 4 ? movesForLevel(level, rulesVersion) : 18;
   const bonusInterval = rulesVersion < 7 ? 4 : level <= 3 ? 2 : level <= 10 ? 3 : 4;
   let score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = bonusInterval;
-  const ended = () => (rulesVersion >= 4 && score >= targetForLevel(level, rulesVersion)) || (moves === 0 && (rulesVersion < 8 || !cells.some(piece => (piece?.layers ?? 0) >= 2)));
+  const won = () => score>=targetForLevel(level,rulesVersion) && (rulesVersion<12 || !cells.some(p=>p?.objective!==undefined));
+  const ended = () => (rulesVersion >= 4 && won()) || (moves === 0 && (rulesVersion < 8 || !cells.some(piece => (piece?.layers ?? 0) >= 2)));
   let mentorTarget: number | null = null, mentorMultiplier = 1, mentorAppeared = false;
   const clearMentor = () => { mentorTarget = null; mentorMultiplier = 1; };
   const canFold = (from: number, to: number) => {
     const a = cells[from], b = cells[to];
-    return !ended() && (rulesVersion < 8 || moves > 0) && !!a && !!b && a.kind === b.kind &&
+    return !ended() && (rulesVersion < 8 || moves > 0) && !!a && !!b && a.objective===undefined && b.objective===undefined && a.kind === b.kind &&
       Math.abs(Math.floor(from / columns) - Math.floor(to / columns)) + Math.abs(from % columns - to % columns) === 1;
   };
   const maybeMarkCandy = () => {
@@ -112,9 +142,14 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     }
     // Same deterministic swap as the mobile board, preserving all candies.
     for (let i = 0; i < cells.length; i++) {
-      const match = cells.findIndex((piece, index) => index > i && piece?.kind === cells[i]!.kind);
+      if(cells[i]?.objective!==undefined) continue;
+      const match = cells.findIndex((piece, index) => index > i && piece?.kind === cells[i]!.kind && piece?.objective===undefined);
       if (match === -1) continue;
-      const neighbor = i % columns === columns - 1 ? i - 1 : i + 1;
+      let neighbor = i % columns === columns - 1 ? i - 1 : i + 1;
+      if(rulesVersion>=12 && cells[neighbor]?.objective!==undefined){
+        const candidates=[...(i%columns>0?[i-1]:[]),...(i%columns<columns-1?[i+1]:[]),...(i>=columns?[i-columns]:[]),...(i+columns<cells.length?[i+columns]:[])];
+        const next=candidates.find(j=>cells[j]?.objective===undefined);if(next===undefined)continue;neighbor=next;
+      }
       const displaced = cells[neighbor]!;
       cells[neighbor] = cells[match]!;
       cells[match] = displaced;
@@ -122,18 +157,21 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     }
   };
   const refill = () => {
-    for (let col = 0; col < columns; col++) {
-      const remaining: Piece[] = [];
-      for (let row = rows - 1; row >= 0; row--) {
-        const piece = cells[row * columns + col];
-        if (piece) remaining.push(piece);
+    for(let col=0;col<columns;col++) {
+      let bottom=rows-1;
+      while(bottom>=0){
+        if(cells[bottom*columns+col]?.objective!==undefined){bottom--;continue;}
+        let top=bottom;
+        while(top>0 && cells[(top-1)*columns+col]?.objective===undefined)top--;
+        const remaining:Piece[]=[];
+        for(let row=bottom;row>=top;row--){const item=cells[row*columns+col];if(item)remaining.push(item);}
+        for(let row=bottom;row>=top;row--)cells[row*columns+col]=remaining[bottom-row]??spawn();
+        bottom=top-1;
       }
-      for (let row = rows - 1; row >= 0; row--)
-        cells[row * columns + col] = remaining[rows - 1 - row] ?? spawn();
     }
-    ensurePlayable();
-    maybeMarkCandy();
+    ensurePlayable();maybeMarkCandy();
   };
+
   const area = (center: number, layers: number) => {
     const row = Math.floor(center / columns), col = center % columns;
     return Array.from({length: cellsCount}, (_, i) => i).filter(i => {
@@ -147,25 +185,27 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
       return true;
     });
   };
+  const usedBoosters=[0,0,0];
+  const boosterAllowance=(type:number)=>rulesVersion<12?0:type===0?(level>=4?1:0):type===1?(level>=7&&(level===7||level%3===1)?1:0):(level>=10&&(level===10||level%4===2)?1:0);
   let extraMovesUsed = false;
   for (const action of actions) {
     if (action.type === "continue") {
-      if (rulesVersion < 10 || !ended() || score >= targetForLevel(level, rulesVersion) || extraMovesUsed) throw new ApiError("validation");
+      if (rulesVersion < 10 || !ended() || won() || extraMovesUsed) throw new ApiError("validation");
       extraMovesUsed = true;
       actionCount++;
-      moves += extraFoldMoves;
+      moves += extraFoldMovesForRules(rulesVersion);
       ensurePlayable();
       maybeMarkCandy();
       continue;
     }
     if (ended()) throw new ApiError("validation");
-    actionCount++;
     if (action.type === "fold") {
+      actionCount++;
       const {from, to} = action;
       const a = cells[from], b = cells[to];
       const adjacent = Math.abs(Math.floor(from / columns) - Math.floor(to / columns)) +
         Math.abs(from % columns - to % columns) === 1;
-      if ((rulesVersion >= 8 && moves === 0) || !a || !b || a.kind !== b.kind || !adjacent) throw new ApiError("validation");
+      if ((rulesVersion >= 8 && moves === 0) || !a || !b || a.objective!==undefined || b.objective!==undefined || a.kind !== b.kind || !adjacent) throw new ApiError("validation");
       if (rulesVersion >= 8) moves--;
       clearMentor();
       const layer = a.layers * (a.foldBonus ?? 1) + b.layers * (b.foldBonus ?? 1);
@@ -179,32 +219,47 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
       maybeMarkCandy();
       continue;
     }
-    const center = action.index, root = cells[center];
-    if (!root || (rulesVersion >= 2 && root.layers < 2)) throw new ApiError("validation");
-    if (rulesVersion < 8) moves--;
-    const boost = mentorTarget === center ? mentorMultiplier : 1;
-    const power = root.layers * boost;
-    const impact = root.layers >= 10 ? root.layers : Math.min(root.layers <= 5 ? 6 : 9, root.layers + boost - 1);
+    let center=action.index;
+    let initialArea:number[]|undefined;
+    if(action.type==="booster"){
+      const type=action.booster;
+      if(usedBoosters[type]!>=boosterAllowance(type)||!cells[center])throw new ApiError("validation");
+      if(type===1){
+        const kinds=[...new Set(cells.flatMap(p=>p&&p.objective===undefined?[p.kind]:[]))].sort((a,b)=>a-b);
+        if(!kinds.length)throw new ApiError("validation");
+        const kind=kinds[(level+actionCount)%kinds.length];
+        center=cells.findIndex(p=>p&&p.kind===kind&&p.objective===undefined);
+        initialArea=[...new Set(cells.flatMap((p,i)=>p&&p.kind===kind&&p.objective===undefined?area(i,p.layers):[]))];
+      } else initialArea=type===2?area(center,3):Array.from({length:cellsCount},(_,i)=>i).filter(i=>Math.floor(i/columns)===Math.floor(center/columns)||i%columns===center%columns);
+      usedBoosters[type]!++;
+    }
+    actionCount++;
+    const root=cells[center];
+    if(!root||(!initialArea&&(root.objective!==undefined||(rulesVersion>=2&&root.layers<2))))throw new ApiError("validation");
+    if(rulesVersion<8)moves--;
+    const boost=initialArea?1:mentorTarget===center?mentorMultiplier:1;
+    const power=root.layers*boost;
+    const impact=initialArea?3:root.layers>=10?root.layers:Math.min(root.layers<=5?6:9,root.layers+boost-1);
     clearMentor();
-    const queue = [{origin: center, piece: {kind: root.kind, layers: power}}];
+    const queue: {origin:number;piece:Piece}[] = [{origin: center, piece: {kind: root.kind, layers: power}}];
     const scheduled = new Set([center]);
     for (let step = 0; step < queue.length; step++) {
       const {origin, piece} = queue[step]!;
       let base = 0;
-      for (const i of area(origin, origin === center ? impact : piece.layers)) {
+      for (const i of step===0 && initialArea ? initialArea : area(origin, origin === center ? impact : piece.layers)) {
         const hit = cells[i];
         if (!hit) continue;
         base += 30 + (hit.layers - 1) * 45;
         cells[i] = null;
-        if (hit.layers > 1 && !scheduled.has(i)) {
+        if (hit.objective===undefined && hit.layers > 1 && !scheduled.has(i)) {
           scheduled.add(i);
           queue.push({origin: i, piece: hit});
         }
       }
       highestBlast = Math.max(highestBlast, piece.layers);
       const stack = origin === center ? root : piece;
-      if (discoveredCards) {
-        [3, 6, 10].forEach((threshold, tier) => {
+      if (discoveredCards && stack.objective===undefined) {
+        (rulesVersion>=12?[3]:[3, 6, 10]).forEach((threshold, tier) => {
           if (stack.layers >= threshold) discoveredCards.add(stack.kind * 3 + tier);
         });
       }
@@ -218,5 +273,5 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     refill();
   }
   if ((!abandoned && (!ended() || score <= 0)) || !Number.isSafeInteger(score)) throw new ApiError("validation");
-  return {score, highestBlast};
+  return {score, highestBlast, ...(rulesVersion>=12?{objectivesComplete:!cells.some(p=>p?.objective!==undefined),won:won()}: {})};
 };
