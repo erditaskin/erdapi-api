@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, levelDiamondReward, collectionCardReward, type Action } from "../src/katlapatla/engine.js";
+import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, levelDiamondReward, collectionCardReward, extraFoldCostForRules, extraFoldGoldCostForRules, type Action } from "../src/katlapatla/engine.js";
 import { parseConfig } from "../src/config.js";
 
 test("Previously issued version one rounds retain their original replay rules", () => {
@@ -159,4 +159,17 @@ test("v12 booster areas and fixed objectives match the mobile seeded board", () 
     score:960, highestBlast:1, objectivesComplete:false, won:false,
   });
   assert.throws(() => replayRound(333, [...actions, actions[0]!], 12, 10, true));
+});
+
+
+test("v13 thunder seal charges without scoring and subsequent chain matches mobile", () => {
+  const charge: Action = {type:"booster",booster:2,index:14};
+  assert.deepEqual(replayRound(333,[charge],13,10,true),{score:0,highestBlast:0,objectivesComplete:false,won:false});
+  assert.deepEqual(replayRound(333,[charge,{type:"blast",index:14}],13,10,true),{score:7725,highestBlast:6,objectivesComplete:true,won:false});
+  assert.throws(()=>replayRound(333,[charge,charge],13,10,true));
+  assert.throws(()=>replayRound(333,[charge],13,14,true));
+  assert.equal(extraFoldGoldCostForRules(12),240);
+  assert.equal(extraFoldGoldCostForRules(13),520);
+  assert.equal(extraFoldCostForRules(12),5);
+  assert.equal(extraFoldCostForRules(13),10);
 });

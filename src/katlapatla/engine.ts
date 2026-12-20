@@ -66,8 +66,9 @@ export const xpForStars=(stars:number)=>stars>0?25+stars*5:0;
 export const extraFoldMoves = 3;
 export const extraFoldCost = 4;
 export const extraFoldGoldCost = 240;
+export const extraFoldGoldCostForRules=(rules:number)=>rules>=13?520:extraFoldGoldCost;
 export const extraFoldMovesForRules=(rules:number)=>rules>=12?10:extraFoldMoves;
-export const extraFoldCostForRules=(rules:number)=>rules>=12?5:extraFoldCost;
+export const extraFoldCostForRules=(rules:number)=>rules>=13?10:rules>=12?5:extraFoldCost;
 export const isCityEnd = (level: number) => level <= 20 ? level % 10 === 0 : (level - 20) % 15 === 0;
 export const levelDiamondReward = (level: number, rules = 11) =>
   rules>=12?(isCityEnd(level)?5:0):(level % 5 === 0 ? 2 : 0) + ((rules >= 11 ? isCityEnd(level) : level % 10 === 0) ? 8 : 0);
@@ -186,7 +187,7 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     });
   };
   const usedBoosters=[0,0,0];
-  const boosterAllowance=(type:number)=>rulesVersion<12?0:type===0?(level>=4?1:0):type===1?(level>=7&&(level===7||level%3===1)?1:0):(level>=10&&(level===10||level%4===2)?1:0);
+  const boosterAllowance=(type:number)=>rulesVersion<12?0:type===0?(level>=4?1:0):type===1?(level>=7&&(level===7||level%3===1)?1:0):(level>=10&&(rulesVersion>=13?(level-10)%8===0:level%4===2)?1:0);
   let extraMovesUsed = false;
   for (const action of actions) {
     if (action.type === "continue") {
@@ -224,6 +225,19 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
     if(action.type==="booster"){
       const type=action.booster;
       if(usedBoosters[type]!>=boosterAllowance(type)||!cells[center])throw new ApiError("validation");
+      if(type===2&&rulesVersion>=13){
+        if(cells[center]!.objective!==undefined)throw new ApiError("validation");
+        for(const i of area(center,3)){
+          const piece=cells[i];
+          if(!piece||piece.objective!==undefined)continue;
+          const distance=Math.abs(Math.floor(center/columns)-Math.floor(i/columns))+Math.abs(center%columns-i%columns);
+          const charge=distance===0?6:distance===1?4:2;
+          cells[i]={...piece,layers:Math.max(piece.layers,charge)};
+        }
+        usedBoosters[type]!++;
+        actionCount++;
+        continue;
+      }
       if(type===1){
         const kinds=[...new Set(cells.flatMap(p=>p&&p.objective===undefined?[p.kind]:[]))].sort((a,b)=>a-b);
         if(!kinds.length)throw new ApiError("validation");

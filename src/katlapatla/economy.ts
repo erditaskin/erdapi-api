@@ -4,7 +4,7 @@ import { ApiError, errors, hash, ownerLock, type Executor } from "../core.js";
 import type { App } from "../http.js";
 import { ensureRankingProfile } from "../ranking.js";
 import { readDevice, requireSession } from "../sessions.js";
-import { actionSchema, replayRound, targetForLevel, collectionCardReward, levelDiamondReward, extraFoldCostForRules, extraFoldGoldCost, goldForStars, xpForStars, type Action } from "./engine.js";
+import { actionSchema, replayRound, targetForLevel, collectionCardReward, levelDiamondReward, extraFoldCostForRules, extraFoldGoldCostForRules, goldForStars, xpForStars, type Action } from "./engine.js";
 
 export const refillInterval = 30 * 60 * 1000;
 export const walletSchema = z.object({
@@ -117,7 +117,7 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12), z.literal(13)]).optional(),
   continuation_currency: z.enum(["gold","diamonds"]).optional(),
 });
 const roundResult = z.object({
@@ -294,7 +294,7 @@ export function registerEconomy(app: App) {
         if (rulesVersion>=12?verified.won===true:verified.score >= targetForLevel(body.level, rulesVersion)) throw new ApiError("validation");
         const now = Date.now();
         const before = regenerate(wallet, now);
-        const cost=currency==="gold"?extraFoldGoldCost:extraFoldCostForRules(rulesVersion);
+        const cost=currency==="gold"?extraFoldGoldCostForRules(rulesVersion):extraFoldCostForRules(rulesVersion);
         if ((currency==="gold"?(before.gold??20)<cost:before.diamonds<cost) || (before.lives === 0 && body.level >= before.level)) throw new ApiError("conflict");
         const after = { ...before, gold:(before.gold??20)-(currency==="gold"?cost:0),diamonds: before.diamonds - (currency==="diamonds"?cost:0), eventAt: now };
         await saveWallet(tx, userID, after);
