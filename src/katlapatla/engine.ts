@@ -68,9 +68,9 @@ export const xpForStars=(stars:number)=>stars>0?25+stars*5:0;
 export const extraFoldMoves = 3;
 export const extraFoldCost = 4;
 export const extraFoldGoldCost = 240;
-export const extraFoldGoldCostForRules=(rules:number)=>rules>=13?520:extraFoldGoldCost;
+export const extraFoldGoldCostForRules=(rules:number,currentPricing=false)=>rules>=(currentPricing?12:13)?520:extraFoldGoldCost;
 export const extraFoldMovesForRules=(rules:number)=>rules>=12?10:extraFoldMoves;
-export const extraFoldCostForRules=(rules:number)=>rules>=13?10:rules>=12?5:extraFoldCost;
+export const extraFoldCostForRules=(rules:number,currentPricing=false)=>rules>=(currentPricing?12:13)?10:rules>=12?5:extraFoldCost;
 export const isCityEnd = (level: number) => level <= 20 ? level % 10 === 0 : (level - 20) % 15 === 0;
 export const levelDiamondReward = (level: number, rules = 11) =>
   rules>=12?(isCityEnd(level)?5:0):(level % 5 === 0 ? 2 : 0) + ((rules >= 11 ? isCityEnd(level) : level % 10 === 0) ? 8 : 0);

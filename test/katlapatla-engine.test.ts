@@ -169,8 +169,10 @@ test("v13 thunder seal charges without scoring and subsequent chain matches mobi
   assert.throws(()=>replayRound(333,[charge,charge],13,10,true));
   assert.throws(()=>replayRound(333,[charge],13,14,true));
   assert.equal(extraFoldGoldCostForRules(12),240);
+  assert.equal(extraFoldGoldCostForRules(12,true),520);
   assert.equal(extraFoldGoldCostForRules(13),520);
   assert.equal(extraFoldCostForRules(12),5);
+  assert.equal(extraFoldCostForRules(12,true),10);
   assert.equal(extraFoldCostForRules(13),10);
 });
 

@@ -148,7 +148,7 @@ async function lockRoundStream(tx: Executor, userID: string, deviceID: string, r
 }
 const continuationFingerprint = (id: string, device: string, root: number, sequence: number, level: number, actions: Action[], rules=10, currency:"gold"|"diamonds"="diamonds") =>
   hash(JSON.stringify({ id, device, root, sequence, level, actions, ...(rules>=12?{rules,currency}:{}) }));
-const continuationBody = roundBody.pick({ id: true, root: true, sequence: true, level: true, actions: true, rules_version: true }).extend({currency:z.enum(["gold","diamonds"]).optional()});
+const continuationBody = roundBody.pick({ id: true, root: true, sequence: true, level: true, actions: true, rules_version: true }).extend({currency:z.enum(["gold","diamonds"]).optional(),price_version:z.literal(2).optional()});
 async function rewardedCards(tx: Executor, userID: string) {
   const rows = await tx`select request_id from wallet_transactions where user_id=${userID} and kind in ('card_reward','card_legacy')`;
   return rows.map(row => Number(String(row.request_id).slice(5))).filter(id => Number.isInteger(id) && id >= 0 && id < 72);
@@ -313,7 +313,8 @@ export function registerEconomy(app: App) {
         if (rulesVersion>=12?verified.won===true:verified.score >= targetForLevel(body.level, rulesVersion)) throw new ApiError("validation");
         const now = Date.now();
         const before = regenerate(wallet, now);
-        const cost=currency==="gold"?extraFoldGoldCostForRules(rulesVersion):extraFoldCostForRules(rulesVersion);
+        const currentPricing=body.price_version===2;
+        const cost=currency==="gold"?extraFoldGoldCostForRules(rulesVersion,currentPricing):extraFoldCostForRules(rulesVersion,currentPricing);
         if ((currency==="gold"?(before.gold??20)<cost:before.diamonds<cost) || (before.lives === 0 && body.level >= before.level)) throw new ApiError("conflict");
         const after = { ...before, gold:(before.gold??20)-(currency==="gold"?cost:0),diamonds: before.diamonds - (currency==="diamonds"?cost:0), eventAt: now };
         await saveWallet(tx, userID, after);
