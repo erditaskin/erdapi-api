@@ -31,11 +31,19 @@ export const ensureRankingProfile = async (tx: Executor, owner: string, language
   const [existing] = await tx`select number from ranking_profiles where user_id=${owner}`;
   if (existing) return;
   await ownerLock(tx, owner);
-  const [inserted] = await tx`insert into ranking_profiles (user_id) values (${owner})
-      on conflict (user_id) do nothing returning number`;
-  if (!inserted) return;
-  const name = languagePrefix(language) + Number(inserted.number);
-  await tx`update ranking_profiles set username=${name}, username_key=${name.toLowerCase()} where user_id=${owner}`;
+  const [lockedProfile] = await tx`select number from ranking_profiles where user_id=${owner}`;
+  if (lockedProfile) return;
+  const prefix = languagePrefix(language);
+  // A Katla Patla player can claim a free numeric name before the sequence reaches it.
+  // Allocate the number and name together, retrying if that name is already occupied.
+  while (true) {
+    const [inserted] = await tx`with candidate as (
+      select nextval(pg_get_serial_sequence('ranking_profiles', 'number')) as number
+    ) insert into ranking_profiles (user_id, number, username, username_key)
+      select ${owner}, number, ${prefix} || number, lower(${prefix} || number) from candidate
+      on conflict do nothing returning number`;
+    if (inserted) return;
+  }
 };
 
 const anchors = [[1, 0], [8, 10500], [15, 41000], [24, 95000], [33, 175000], [42, 290000]] as const;
@@ -173,7 +181,7 @@ export const registerRankingProfileRoutes = (app: App, avatarMax = 8) => {
         await ownerLock(tx, userID);
         const [existing] = await tx`select number,username_key,avatar from ranking_profiles where user_id=${userID}`;
         const reserved = /^(oyuncu|player)\d+$/.test(key);
-        if (reserved && key !== existing?.username_key) throw new ApiError("conflict");
+        if (app.config.APP_TENANT !== "katlapatla" && reserved && key !== existing?.username_key) throw new ApiError("conflict");
         const priorAvatar = Number(existing?.avatar ?? 0);
         const selectedAvatar = !expanded && priorAvatar > 8 && request.body.avatar === rankingAvatarForClient(priorAvatar, false)
           ? priorAvatar : request.body.avatar;
