@@ -35,7 +35,9 @@ export const targetForLevel = (level: number, rules = 7) => {
     const n = Math.max(0, level - 1);
     const base = 12000 + 850 * Math.min(n, 9) + 150 * Math.min(Math.max(0, n - 9), 30)
       + 20 * Math.min(Math.max(0, n - 39), 60) + 5 * Math.max(0, n - 99);
-    return Math.round(Math.min(base, 27500) * (level % 10 === 0 ? 1.12 : 1));
+    const goal = Math.round(Math.min(base, 27500) * (level % 10 === 0 ? 1.12 : 1));
+    // Existing round versions must retain exactly the target they started with.
+    return rules >= 15 ? Math.floor(goal / 1000) * 1000 : goal;
   }
   const n = Math.max(0, level - 1), firstCity = Math.min(n, 9);
   return 15000 + 4000 * firstCity + 1500 * firstCity * firstCity + Math.max(0, n - 9) * 30000;

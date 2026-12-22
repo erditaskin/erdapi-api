@@ -117,7 +117,7 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12), z.literal(13), z.literal(14)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12), z.literal(13), z.literal(14), z.literal(15)]).optional(),
   continuation_currency: z.enum(["gold","diamonds"]).optional(),
 });
 const roundResult = z.object({
@@ -129,14 +129,13 @@ const roundResult = z.object({
   earned_gold: z.number().int().nonnegative().optional(),
   earned_xp: z.number().int().nonnegative().optional(),
 });
-export const starsForScore = (score: number, target: number) =>
-  score < target
-    ? 0
-    : score * 100 >= target * 175
-      ? 3
-      : score * 100 >= target * 135
-        ? 2
-        : 1;
+export const starsForScore = (score: number, target: number, rules = 7) => {
+  if (score < target) return 0;
+  const threshold = (percent: number) => rules >= 15
+    ? Math.floor(target * percent / 100000) * 1000
+    : Math.ceil(target * percent / 100);
+  return score >= threshold(175) ? 3 : score >= threshold(135) ? 2 : 1;
+};
 
 async function lockRoundStream(tx: Executor, userID: string, deviceID: string, root: number, sequence: number, level: number, wallet: Wallet) {
   await tx`insert into round_streams(user_id,device_id,root) values (${userID},${deviceID},${root}) on conflict do nothing`;
@@ -202,7 +201,7 @@ async function challengesFor(tx:Executor, userID:string, wallet:Wallet, now:Date
   const wins=new Set(results.filter(row=>Number(row.rules_version)>=12?row.won===true:Number(row.score)>=targetForLevel(Number(row.level),Number(row.rules_version))).map(row=>Number(row.level))).size;
   const claims=new Set((await tx`select request_id from wallet_transactions where user_id=${userID} and kind='challenge_reward'`).map(row=>String(row.request_id)));
   const completed=await tx`select level,rules_version,max(score) as score from rounds where user_id=${userID} and completed_at is not null and (rules_version<12 or won is true) group by level,rules_version`;
-  const perfect=new Set(completed.filter(row=>starsForScore(Number(row.score),targetForLevel(Number(row.level),Number(row.rules_version)))===3).map(row=>Number(row.level))).size;
+  const perfect=new Set(completed.filter(row=>starsForScore(Number(row.score),targetForLevel(Number(row.level),Number(row.rules_version)),Number(row.rules_version))===3).map(row=>Number(row.level))).size;
   const counts={perfect,score:Number(best?.score??0),levels:wallet.level-1,blast:Number(best?.blast??0),cards,season:wins};
   return {period:window.period,ends_at:window.end.getTime(),challenges:challengeCatalog.map(challenge=>({...challenge,progress:Math.min(challenge.goal,counts[challenge.type]),claimed:claims.has(challengeReceipt(challenge.type,challenge.id,window.period))}))};
 }
@@ -240,6 +239,7 @@ export function registerEconomy(app: App) {
         const stars = starsForScore(
           score,
           targetForLevel(level, Number(row.rules_version)),
+          Number(row.rules_version),
         );
         if (stars === 0) continue;
         const previous = best.get(level);
@@ -384,8 +384,8 @@ export function registerEconomy(app: App) {
         let earned = 0, earnedGold=0, earnedXp=0;
         if(rulesVersion>=12 && won) {
           const previousRows=await tx`select rules_version,max(score) as score from rounds where user_id=${userID} and level=${body.level} and completed_at is not null and (rules_version<12 or won is true) group by rules_version`;
-          const previousStars=previousRows.reduce((best,row)=>Math.max(best,starsForScore(Number(row.score),targetForLevel(body.level,Number(row.rules_version)))),0);
-          const stars=starsForScore(verified.score,targetForLevel(body.level,rulesVersion));
+          const previousStars=previousRows.reduce((best,row)=>Math.max(best,starsForScore(Number(row.score),targetForLevel(body.level,Number(row.rules_version)),Number(row.rules_version))),0);
+          const stars=starsForScore(verified.score,targetForLevel(body.level,rulesVersion),rulesVersion);
           if(stars>previousStars) {
             earnedGold=goldForStars(stars)-goldForStars(previousStars);
             earnedXp=xpForStars(stars)-xpForStars(previousStars);

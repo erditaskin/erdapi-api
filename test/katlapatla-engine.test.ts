@@ -185,3 +185,34 @@ test("version fourteen unlocks new candy sprites and preserves the version thirt
   }
   for(let level=1;level<=100;level++) assert.ok(candyKindsForLevel(level,14).length<=8);
 });
+
+
+test("version fifteen rounds level goals down without changing legacy goals", () => {
+  for (const level of [...Array.from({ length: 1000 }, (_, i) => i + 1), 999999999, 1000000000]) {
+    const old = targetForLevel(level, 14);
+    const rounded = targetForLevel(level, 15);
+    assert.equal(rounded, Math.floor(old / 1000) * 1000);
+    assert.ok(rounded <= old);
+    assert.equal(rounded % 1000, 0);
+    assert.equal(movesForLevel(level, 15), movesForLevel(level, 14));
+    assert.deepEqual(candyKindsForLevel(level, 15), candyKindsForLevel(level, 14));
+  }
+  assert.deepEqual([1, 2, 3, 5, 10, 20, 500, 1000000000].map(level => targetForLevel(level, 15)), [12000,12000,13000,15000,22000,23000,30000,30000]);
+});
+
+
+test("a v15 level two win at 12825 remains an unfinished v14 round", () => {
+  const actions: Action[] = [
+    {type:"fold",from:15,to:16}, {type:"fold",from:20,to:21},
+    {type:"fold",from:1,to:7}, {type:"blast",index:7},
+    {type:"fold",from:22,to:21}, {type:"fold",from:13,to:19},
+    {type:"fold",from:32,to:31}, {type:"blast",index:31},
+  ];
+  const current = replayRound(3, actions, 15, 2);
+  assert.equal(current.score, 12825);
+  assert.equal(current.won, true);
+  const legacy = replayRound(3, actions, 14, 2, true);
+  assert.equal(legacy.score, current.score);
+  assert.equal(legacy.won, false);
+  assert.throws(() => replayRound(3, actions, 14, 2));
+});

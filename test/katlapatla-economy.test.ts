@@ -1,3 +1,4 @@
+import { targetForLevel } from "../src/katlapatla/engine.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -54,4 +55,21 @@ test("free replays add only improvement over the previous best score", () => {
   assert.equal(rankingCredit(11000, 12000), 0);
   assert.equal(rankingCredit(15000, 12000), 3000);
   assert.equal(rankingCredit(15000, 15000), 0);
+});
+
+
+test("version fifteen star thresholds round down while legacy stars remain unchanged", () => {
+  for (const level of [...Array.from({ length: 1000 }, (_, i) => i + 1), 999999999, 1000000000]) {
+    const old = targetForLevel(level, 14);
+    const target = targetForLevel(level, 15);
+    for (const [stars, percent] of [[1, 100], [2, 135], [3, 175]] as const) {
+      const oldThreshold = Math.ceil(old * percent / 100);
+      const threshold = Math.floor(target * percent / 100000) * 1000;
+      assert.ok(threshold <= oldThreshold);
+      assert.equal(starsForScore(threshold, target, 15), stars);
+      assert.equal(starsForScore(threshold - 1, target, 15), stars - 1);
+      assert.equal(starsForScore(oldThreshold, old, 14), stars);
+      assert.equal(starsForScore(oldThreshold - 1, old, 14), stars - 1);
+    }
+  }
 });

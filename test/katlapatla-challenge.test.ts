@@ -33,3 +33,44 @@ test('Katla challenges grant verified achievements and season rewards once', {sk
     const [row]=await db`select count(*)::int as count from wallet_transactions where user_id=${owner!} and kind='challenge_reward'`;assert.equal(row?.count,2);
   }finally{await app.close();if(owner)await db`delete from users where id=${owner}`;await db.end();}
 });
+
+
+test('Katla v15 settlement accepts rounded wins and preserves legacy validation', {skip:!database}, async()=>{
+  const parsed = new URL(database!);
+  assert.equal(parsed.hostname,'127.0.0.1');
+  assert.match(parsed.pathname,/^\/katlapatla_test_/);
+  const config = parseConfig({APP_TENANT:'katlapatla',NODE_ENV:'test',DATABASE_URL:database,LOG_LEVEL:'silent'});
+  const db = connect(config), app = await buildApp(config,db);
+  let owner: string | undefined;
+  try {
+    const device = randomUUID();
+    const deviceHeaders = {app:'katlapatla','x-erdapi-device-id':device,'x-erdapi-device-os':'ios'};
+    const login = await app.inject({method:'POST',url:'/v1/auth/guest',headers:deviceHeaders,payload:{request_id:randomUUID()}});
+    assert.equal(login.statusCode,200,login.body);
+    const session = login.json();
+    owner = session.user.id;
+    const headers = {...deviceHeaders,authorization:`Bearer ${session.access_token}`};
+    await db`insert into player_wallets(user_id,level) values (${owner!},2) on conflict(user_id) do update set level=2`;
+    const payload = {
+      id:randomUUID(), root:(3-2654435761)>>>0, sequence:0,level:2,occurred_at:Date.now(),abandoned:false,
+      actions:[{type:'fold',from:15,to:16},{type:'fold',from:20,to:21},{type:'fold',from:1,to:7},{type:'blast',index:7},{type:'fold',from:22,to:21},{type:'fold',from:13,to:19},{type:'fold',from:32,to:31},{type:'blast',index:31}],
+    };
+    const old = await app.inject({method:'POST',url:'/v1/economy/rounds',headers,payload:{...payload,rules_version:14}});
+    assert.equal(old.statusCode,422,old.body);
+    const current = await app.inject({method:'POST',url:'/v1/economy/rounds',headers,payload:{...payload,rules_version:15}});
+    assert.equal(current.statusCode,200,current.body);
+    assert.equal(current.json().won,true);
+    assert.equal(current.json().score,12825);
+    assert.equal(current.json().wallet.level,3);
+    assert.equal(current.json().wallet.lives,5);
+    const retry = await app.inject({method:'POST',url:'/v1/economy/rounds',headers,payload:{...payload,rules_version:15}});
+    assert.equal(retry.statusCode,200,retry.body);
+    const first = current.json(), repeated = retry.json();
+    delete first.wallet.server_time;
+    delete repeated.wallet.server_time;
+    assert.deepEqual(repeated,first);
+    const history = await app.inject({url:'/v1/economy/level-results',headers});
+    assert.equal(history.statusCode,200,history.body);
+    assert.deepEqual(history.json(),[{level:2,score:12825,stars:1}]);
+  } finally {await app.close();if(owner)await db`delete from users where id=${owner}`;await db.end();}
+});
