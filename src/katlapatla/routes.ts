@@ -7,6 +7,7 @@ import { requireSession } from "../sessions.js";
 import { actionsSchema, replayRound } from "./engine.js";
 import { registerEconomy } from "./economy.js";
 import { registerKatlaMonetization } from "./monetization.js";
+import { katlaSave as save, mergeKatlaSaves } from "./progress.js";
 
 const pageSize = 50;
 const period = z.enum(["month", "year", "all"]);
@@ -17,17 +18,6 @@ const player = z.object({
 });
 const start = z.object({id: z.uuid(), seed: z.number().int().nonnegative()});
 const result = z.object({score: z.number().int().positive(), highestBlast: z.number().int().positive()});
-const card = z.strictObject({
-  kind: z.number().int().min(0).max(23),
-  tier: z.number().int().min(0).max(2),
-  openedAt: z.iso.datetime({offset: true}),
-});
-const save = z.strictObject({
-  coins: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  level: z.number().int().positive().max(1000000000),
-  cards: z.array(card).max(72).refine(cards => new Set(cards.map(c => c.kind * 3 + c.tier)).size === cards.length),
-  records: z.array(z.strictObject({score: z.number().int().nonnegative(), layers: z.number().int().nonnegative()})).max(10),
-});
 const cloudRow = z.object({
   user_id: z.uuid(), schema_version: z.literal(1), revision: z.number().int().positive(),
   payload: save, updated_at: z.iso.datetime(),
@@ -151,15 +141,7 @@ export const registerKatlaPatla = (app: App) => {
       const revision = Number(current?.revision ?? 0);
       if (body.expected_revision !== revision) return {kind:"conflict" as const,revision};
       await tx`insert into game_save_history (user_id,revision,payload) select user_id,revision,payload from game_saves where user_id=${userID}`;
-      // Older app builds cannot represent cards beyond the original eight kinds.
-      const cards = new Map(body.save_payload.cards.map(card => [card.kind * 3 + card.tier, card]));
-      if (current?.payload) {
-        for (const card of save.parse(current.payload).cards) {
-          const key = card.kind * 3 + card.tier;
-          if (card.kind >= 8 && !cards.has(key)) cards.set(key, card);
-        }
-      }
-      const snapshot = { ...body.save_payload, cards: [...cards.values()] };
+      const snapshot = current?.payload ? mergeKatlaSaves(save.parse(current.payload),body.save_payload) : body.save_payload;
       await tx`insert into game_saves (user_id,revision,payload) values (${userID},${revision+1},${tx.json(snapshot)})
         on conflict(user_id) do update set revision=excluded.revision,payload=excluded.payload,updated_at=now()`;
       await tx`insert into game_save_receipts (user_id,request_id,fingerprint,revision) values (${userID},${body.request_id},${fingerprint},${revision+1})`;

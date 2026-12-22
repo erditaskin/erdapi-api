@@ -17,6 +17,7 @@ export const sessionSchema = z.object({
   access_token: z.string(),
   expires_at: z.number().int(),
   user: userSchema,
+  progress_merged: z.literal(true).optional(),
 });
 const deviceSchema = z.object({ id: z.uuid(), os: z.enum(["ios", "android"]) });
 export type Device = z.infer<typeof deviceSchema>;

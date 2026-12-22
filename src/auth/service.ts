@@ -2,6 +2,7 @@ import type { Config } from "../config.js";
 import { ApiError, ownerLock, type Executor } from "../core.js";
 import { issueSession, type Device, type Session } from "../sessions.js";
 import type { Identity } from "./providers.js";
+import { mergeGuestProgress } from "../katlapatla/progress.js";
 
 /** Provider subject is the sole identity key. Matching emails never link accounts. */
 export const signInIdentity = async (
@@ -11,6 +12,7 @@ export const signInIdentity = async (
   previous: Session | null,
   reauthenticate: boolean,
   device?: Device,
+  mergeProgress = false,
 ) => {
   await tx`select pg_advisory_xact_lock(hashtextextended(${`${identity.provider}:${identity.subject}`}, 1))`;
   const [existing] =
@@ -37,9 +39,15 @@ export const signInIdentity = async (
     if (used) email = null;
   }
   let owner: string;
+  let progressMerged = false;
   if (existing) {
     owner = String(existing.user_id);
-    await ownerLock(tx, owner);
+    if (mergeProgress && config.APP_TENANT === "katlapatla" && previous?.kind === "guest" && previous.userID !== owner) {
+      await mergeGuestProgress(tx, previous.userID, owner, previous.id);
+      progressMerged = true;
+    } else {
+      await ownerLock(tx, owner);
+    }
     await tx`update users set full_name=coalesce(full_name,${identity.fullName}),provider_email=coalesce(provider_email,${identity.email}) where id=${owner}`;
   } else if (previous?.kind === "guest") {
     await ownerLock(tx, previous.userID);
@@ -58,5 +66,6 @@ export const signInIdentity = async (
     owner = String(created.id);
     await tx`insert into identities (provider,subject,user_id) values (${identity.provider},${identity.subject},${owner})`;
   }
-  return issueSession(tx, owner, config, device);
+  const session = await issueSession(tx, owner, config, device);
+  return progressMerged ? { ...session, progress_merged: true as const } : session;
 };

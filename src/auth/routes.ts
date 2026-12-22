@@ -133,6 +133,7 @@ export const registerAuth = (
             challenge_id: z.uuid(),
             identity_token: z.string().max(16384),
             full_name: z.string().trim().max(256).nullable(),
+            merge_guest_progress: z.boolean().optional(),
           })
           .strict(),
         response: { 200: sessionSchema, ...errors },
@@ -161,6 +162,7 @@ export const registerAuth = (
           previous,
           attempt.reauthenticate === 1,
           readDevice(app.config, request),
+          request.body.merge_guest_progress,
         );
       });
     },
@@ -257,6 +259,7 @@ export const registerAuth = (
             code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
             state: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
             code_verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
+            merge_guest_progress: z.boolean().optional(),
           })
           .strict(),
         response: { 200: sessionSchema, ...errors },
@@ -282,6 +285,7 @@ export const registerAuth = (
           bound,
           attempt.reauthenticate === 1,
           readDevice(app.config, request),
+          request.body.merge_guest_progress,
         );
         await tx`delete from oauth_attempts where id=${attempt.id}`;
         return session;
