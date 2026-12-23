@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parseConfig } from "../config.js";
 import { connect } from "./client.js";
 const config = parseConfig(process.env);
+if (config.APP_TENANT === "puffloop") throw Error("Apply deploy/puffloop/schema.sql to the dedicated database");
 if (config.APP_TENANT === "katlapatla") throw Error("Apply deploy/katlapatla/schema.sql to the dedicated database");
 const client = connect(config);
 const reserved = await client.reserve();

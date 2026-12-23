@@ -84,6 +84,12 @@ export const registerDeletion = (app: App) => {
         await tx`delete from game_save_receipts where user_id=${session.userID}`;
         await tx`delete from game_save_history where user_id=${session.userID}`;
         await tx`delete from game_saves where user_id=${session.userID}`;
+        if (app.config.APP_TENANT === "puffloop") {
+          await tx`delete from economy_ad_intents where user_id=${session.userID}`;
+          await tx`delete from economy_purchases where user_id=${session.userID}`;
+          await tx`delete from ranking_name_reports where reporter_id=${session.userID} or target_id=${session.userID}`;
+          await tx`delete from ranking_name_notices where user_id=${session.userID}`;
+        }
         if (app.config.APP_TENANT === "katlapatla") {
           await tx`delete from economy_ad_intents where user_id=${session.userID}`;
           await tx`delete from economy_purchases where user_id=${session.userID}`;

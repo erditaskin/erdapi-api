@@ -1,0 +1,27 @@
+services:
+  api:
+    image: ${PUFFLOOP_IMAGE:?Set a versioned Puffloop image}
+    env_file: ./api.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=56
+      RELEASE_ID: ${PUFFLOOP_RELEASE:?Set the release}
+    ports: ["127.0.0.1:${PUFFLOOP_PORT:?Set the local port}:4200"]
+    volumes:
+      - ./AppleRootCA-G3.cer:/run/apple/AppleRootCA-G3.cer:ro
+    init: true
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 96m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "3m", max-file: "2"}
+    networks: [edge, data]
+networks:
+  edge:
+    external: true
+    name: erdapi-prod_edge
+  data:
+    external: true
+    name: erdapi-prod_data

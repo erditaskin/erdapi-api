@@ -15,6 +15,15 @@ const tenants = {
     facebookAppID: "999025329335282",
     headerPrefix: "x-masterland",
   },
+  puffloop: {
+    databasePrefix: "puffloop_",
+    callbackPrefix: "/v1/tenants/puffloop/auth",
+    nativeCallback: "puffloop://auth/callback",
+    appleClientID: "com.erdi.puffloop",
+    appleTeamID: "F3F723W4SF",
+    facebookAppID: "",
+    headerPrefix: "x-erdapi",
+  },
   katlapatla: {
     databasePrefix: "katlapatla_",
     callbackPrefix: "/v1/tenants/katlapatla/auth",
@@ -37,7 +46,7 @@ const tenants = {
 
 const schema = z.object({
   APP_TENANT: z
-    .enum(["masterland", "tenant-test", "katlapatla"])
+    .enum(["masterland", "tenant-test", "katlapatla", "puffloop"])
     .default("masterland"),
   NODE_ENV: z.enum(["local", "test", "production"]).default("local"),
   HOST: z.string().default("127.0.0.1"),
@@ -82,6 +91,8 @@ const schema = z.object({
   ADMOB_PRODUCER_REWARDED_UNIT_ID: z
     .string()
     .default("ca-app-pub-2972187520207492/2798328693"),
+  PUFFLOOP_APP_STORE_ID: z.coerce.number().int().positive().optional(),
+  PUFFLOOP_ADMOB_UNIT: z.string().default(""),
   KATLA_APP_STORE_ID: z.coerce.number().int().positive().optional(),
   KATLA_ADMOB_IOS_LIFE_UNIT: z.string().default(""),
   KATLA_ADMOB_IOS_DIAMOND_UNIT: z.string().default(""),
@@ -127,6 +138,14 @@ export const parseConfig = (input: NodeJS.ProcessEnv): Config => {
     database.startsWith("katlapatla_test")
   )
     throw Error("Katla Patla production database required");
+  if (config.APP_TENANT === "puffloop") {
+    const sandbox = database.startsWith("puffloop_test");
+    if ((config.NODE_ENV === "test" && !sandbox) ||
+        (config.API_URL === "https://api-test.erdapi.com" && !sandbox) ||
+        (config.API_URL === "https://api.erdapi.com" && database !== "puffloop_prod") ||
+        (config.NODE_ENV === "production" && config.API_URL !== "https://api.erdapi.com"))
+      throw Error("Puffloop environment mismatch");
+  }
   if (config.NODE_ENV === "production" && config.APP_TENANT === "tenant-test")
     throw Error("Test tenant is local only");
   if (config.APPLE_CLIENT_ID && config.APPLE_CLIENT_ID !== tenant.appleClientID)

@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="tr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <title>Puffloop · Yankı Düellosu</title>
+  <style nonce="@@NONCE@@">
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #08072c
+        radial-gradient(ellipse at 55% 12%, #261455, transparent 65%);
+      color: white;
+      margin: 0;
+      font-family: ui-rounded, "Avenir Next", system-ui, sans-serif;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(250px, 385px) minmax(320px, 385px);
+      align-items: center;
+      justify-content: center;
+      gap: clamp(24px, 6vw, 90px);
+      min-height: 100svh;
+      padding: 22px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #97fcf6;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.15em;
+    }
+    header img {
+      width: 56px;
+    }
+    h1 {
+      font-size: clamp(42px, 5.5vw, 74px);
+      line-height: 1.02;
+      letter-spacing: -0.055em;
+      margin: 25px 0 19px;
+      font-weight: 950;
+    }
+    em {
+      color: #ffdb57;
+      font-style: normal;
+    }
+    p {
+      font-size: 18px;
+      line-height: 1.45;
+      color: #d8d8ff;
+      margin: 0 0 20px;
+    }
+    aside {
+      display: flex;
+      gap: 24px;
+      padding: 19px 0;
+      border-block: 1px solid #ffffff2c;
+    }
+    label,
+    small {
+      display: block;
+      color: #c4bdec;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    b {
+      font-size: 26px;
+      display: block;
+      font-weight: 900;
+    }
+    aside b {
+      margin-top: 4px;
+    }
+    strong {
+      color: #9af9f3;
+    }
+    footer {
+      color: #a9a0d8;
+      font-size: 13px;
+      margin-top: 20px;
+    }
+    section {
+      display: grid;
+      gap: 12px;
+      justify-items: center;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      max-width: min(100%, calc((100svh - 235px) * 0.622));
+      min-width: 236px;
+      aspect-ratio: 360/578;
+      background: #0d1457 url("@@Valley@@") center 60% / cover;
+      border-radius: 27px;
+      box-shadow:
+        0 0 0 2px #7266dd,
+        0 15px 44px #03001fa8;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    button,
+    input {
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button {
+      background: linear-gradient(#ffe981, #ffba27);
+      color: #281348;
+      font:
+        900 18px ui-rounded,
+        system-ui,
+        sans-serif;
+      border: 0;
+      box-shadow: 0 5px #c46914;
+      border-radius: 18px;
+      padding: 13px 22px;
+      min-height: 46px;
+      flex: 1;
+    }
+    button:active {
+      transform: translateY(3px);
+      box-shadow: none;
+    }
+    button:disabled {
+      opacity: 0.7;
+      cursor: default;
+    }
+    button.secondary {
+      background: #343065;
+      box-shadow: 0 5px #1b1943;
+      color: #fff;
+      font-size: 14px;
+      padding-inline: 10px;
+    }
+    nav,
+    section label {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      max-width: 380px;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      accent-color: #ffdb57;
+      height: 28px;
+    }
+    #verdict {
+      font-size: 16px;
+      font-weight: 780;
+      line-height: 1.25;
+      margin: 0;
+      text-align: center;
+      min-height: 22px;
+      color: #b6fff5;
+    }
+    #demo[hidden] {
+      display: none;
+    }
+    .mobile {
+      display: none;
+    }
+    @media (max-width: 720px) {
+      main {
+        grid-template-columns: minmax(240px, 410px);
+        gap: 10px;
+        min-height: auto;
+        padding: 12px 16px 22px;
+      }
+      article {
+        display: none;
+      }
+      .mobile {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 900;
+        color: #ffe075;
+        font-size: 19px;
+        width: 100%;
+      }
+      .mobile span {
+        font-size: 13px;
+        color: #a8fff8;
+        letter-spacing: 0.05em;
+      }
+      canvas {
+        max-width: min(100%, calc((100svh - 236px) * 0.622));
+      }
+      section {
+        gap: 9px;
+      }
+      #verdict {
+        font-size: 14px;
+      }
+      button {
+        font-size: 16px;
+        padding: 11px 12px;
+      }
+    }
+    a {
+      color: #92f9f1;
+      font-size: 15px;
+      display: inline-block;
+      padding: 6px 14px;
+      font-weight: 750;
+    }
+  </style>
+  <main>
+    <article>
+      <header><img src="@@Sunny@@" alt="" />PUFFLOOP</header>
+      <h1>
+        Tek atışta<br /><em><span id="title"></span></em>
+      </h1>
+      <p>
+        Arkadaşının izlerini devral. Altın çizgiyi ayarla, duvarlardan sektir.
+        <strong>Skorunu geçebilir misin?</strong>
+      </p>
+      <aside>
+        <div>
+          <small>Rakibin</small><b><span id="combo"></span></b>
+        </div>
+        <div>
+          <small>Atış puanı</small><b><span id="points"></span></b>
+        </div>
+      </aside>
+      <footer>
+        Yankı Düellosu · 7 günlük davet<br />Denemeler sınırsız. Puanın
+        sıralamaya gitmez.
+      </footer>
+    </article>
+    <section>
+      <div class="mobile"><span>PUFFLOOP</span><span id="mobile"></span></div>
+      <canvas
+        width="1080"
+        height="1734"
+        aria-label="Sarı atış çizgisini ayarla."
+      ></canvas>
+      <p id="verdict" aria-live="polite">
+        Nişan almak için sahaya dokun veya kaydır.
+      </p>
+      <label
+        >Sol<input
+          type="range"
+          min="-160"
+          max="160"
+          step="1"
+          value="0"
+          aria-label="Atış yönü"
+          id="aim"
+        />Sağ</label
+      >
+      <nav><button id="fire">Atış yap</button></nav>
+      <div><a href="@@APP@@">Puffloop’ta aç</a> @@STORE@@</div>
+    </section>
+  </main>
+  <script nonce="@@NONCE@@">
+    const stage=@@DATA@@, data={foes:stage.board.enemies.map((e,i)=>[i,e.x,e.y,e.hp,e.kind[0].toUpperCase()+e.kind.slice(1)]),history:stage.board.echoes.map(x=>x/1e6)};
+    const images={"Sunny":"@@Sunny@@","Mint":"@@Mint@@","Bat":"@@Bat@@","King":"@@King@@","Ember":"@@Ember@@","Star":"@@Star@@"};
+    const $=id=>document.getElementById(id), c=document.querySelector('canvas'), ctx=c.getContext('2d'), aim=$('aim'), fire=$('fire'),  tip=$('verdict');
+    ctx.scale(3,3);
+    let running=false,ending=false,best=0,first=true,result=null;
+    const art={};
+    $('title').textContent=stage.combo+' yarasa.';
+    $('mobile').textContent='Hedef ×'+stage.combo+' · '+stage.points.toLocaleString('tr-TR');
+    $('points').textContent=stage.points.toLocaleString('tr-TR');$('combo').textContent='×'+stage.combo;
+    function blob(x,y,r,color){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()}
+    function word(t,x,y,n,col='white'){
+      ctx.font='900 '+n+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='#160a49';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y)
+    }
+    function sprite(name,x,y,w){let im=art[name],h=w*im.height/im.width;ctx.drawImage(im,x-w/2,y-h/2,w,h)}
+    function spot(m,d){
+      const x=162-Math.abs((Math.abs(m)*d+162)%648-324);
+      return [180+(m<0?-x:x),526-510+Math.abs(d-510)]
+    }
+    function draw(dir=+aim.value,ms=-1){
+      const o=result??{hits:[]}, paths=[dir/100,...data.history],hp={},bursts=[];
+      let streak=0,sum=0;
+      ctx.clearRect(0,0,360,578);
+      ctx.fillStyle='#07074942';ctx.fillRect(0,0,360,578);
+      for(const [t,id,h,n,p] of o.hits){
+        if(t>ms) break;
+        hp[id]=h;sum+=p;streak=n;
+        if(!h && ms-t<360) bursts.push([id,n,(ms-t)/360])
+      }
+      for(let x=0;x<360;x+=12){ctx.fillStyle='#ff7b9a';ctx.fillRect(x,462,7,2)}
+      for(const [id,dx,dy,life,name] of data.foes){
+        const left=hp[id]??life;if(!left)continue;
+        let x=180+dx,y=526-dy;
+        sprite(name,x,y,name==='King'?71:61);
+        if(left>1){blob(x+17,y+14,11,'#f4efff');blob(x+17,y+14,9.5,'#1e144d');word(left,x+17,y+14,13)}
+      }
+      if(ms<0){
+        for(let k=paths.length-1;k>=0;k--){
+          const m=paths[k];
+          for(let d=38;d<(k?510:817);d+=14/Math.hypot(1,m)){
+            let [x,y]=spot(m,d);
+            blob(x,y,k?1.6:d>510?2:3.45,k?'#5efbf789':'#ffde48')
+          }
+        }
+        sprite('Sunny',180,526,stage.board.charged?75:57);
+      }else{
+        for(let k=paths.length-1;k>=0;k--){
+          const m=paths[k], f=(ms-105*k)/(1040+Math.abs(m)*210);
+          if(f<0||f>1) continue;
+          for(let n=11;n>0;n--){let xy=spot(m,Math.max(0,f*1020-n*6));blob(...xy,(12-n)*(k?.85:1.34),k?'#86fff455':'#ffda6761')}
+          sprite(k?'Mint':'Sunny',...spot(m,f*1020),k?41:stage.board.charged?74:52)
+        }
+        for(let [id,n,t] of bursts){
+          const [,dx,dy]=data.foes.find(f=>f[0]===id),x=180+dx,y=526-dy;
+          ctx.globalAlpha=1-t*t;
+          for(let j=0;j<7;j++)sprite('Star',x+Math.cos(.898*j)*38*t,y+Math.sin(.898*j)*38*t,13*(1-t)+3);
+          word('×'+n,x,y-27*t,21,'#ffec71');ctx.globalAlpha=1
+        }
+        word('×'+streak+'   ·   '+sum.toLocaleString('tr-TR')+' puan',180,534,23,'#ffdf56')
+      }
+    }
+    function aimNow(e){
+      if(running)return;
+      const box=c.getBoundingClientRect(), x=(e.clientX-box.left)/box.width*360-180, y=526-(e.clientY-box.top)/box.height*578;
+      aim.value=Math.round(x/Math.max(y,40)*100);adjust()
+    }
+    function adjust(){if(running)return;ending=false;fire.textContent='Atış yap';draw()}
+    c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);aimNow(e)};
+    c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId))aimNow(e)};
+    aim.oninput=adjust;
+    async function launch(dir){
+     if(running)return;
+     running=true;fire.disabled=aim.disabled=true;tip.textContent='Yankılar devrede…';
+     try{
+     const response=await fetch(location.pathname+'/shot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({angle:dir*10000,first}),signal:AbortSignal.timeout(9000)});
+     if(!response.ok)throw Error();
+     const r=await response.json();first=false;
+     result={...r,hits:r.events,ms:Math.max(...[dir/100,...data.history].map((a,i)=>1040+i*105+210*Math.abs(a)))};
+     }catch{tip.textContent='Bağlantı yok veya davet sona erdi.';running=fire.disabled=aim.disabled=false;return}
+     const o=result;let start=performance.now();
+      function frame(t){
+        const ms=Math.max(0,t-start);
+        draw(dir,ms);
+        if(ms<o.ms+360){requestAnimationFrame(frame);return}
+        best=Math.max(best,o.combo);
+        tip.textContent=(o.points>stage.points?'Puanı geçtin!':o.combo>stage.combo?'Seriyi geçtin!':o.combo===stage.combo?'Seri eşit!':'Bir daha dene!')+' En iyi serin ×'+best;
+        running=false;ending=true;fire.disabled=aim.disabled=false;fire.textContent='Tekrar nişan al'
+      }
+      requestAnimationFrame(frame)
+    }
+    fire.onclick=()=>{if(ending){adjust();return}launch(+aim.value)};
+
+    fire.disabled=true;
+    Promise.all(Object.entries(images).map(async([name,src])=>{const im=new Image();art[name]=im;im.src=src;await im.decode()})).then(()=>{draw();fire.disabled=false});
+  </script>
+</html>

@@ -30,6 +30,7 @@ import { registerPurchases } from "./purchases/routes.js";
 import { registerRewards } from "./rewards/routes.js";
 import { registerAppConfig } from "./app-config.js";
 import { registerDeletion } from "./deletion.js";
+import { registerPuffloop } from "./puffloop/routes.js";
 import { registerKatlaPatla } from "./katlapatla/routes.js";
 
 declare module "fastify" {
@@ -145,12 +146,20 @@ export const buildApp = async (
     void reply
       .header("x-request-id", request.id)
       .header("cache-control", "no-store");
+    const path = request.url.split("?")[0]!;
+    const puffloopPublic = ["/health", "/ready", "/v1/tenants/puffloop/apple/notifications",
+      "/v1/tenants/puffloop/admob/ssv", "/v1/tenants/puffloop/auth/google/callback",
+      "/v1/tenants/puffloop/auth/facebook/callback"].includes(path);
     if (
       (request.headers.app !== undefined ||
+        (config.APP_TENANT === "puffloop" && !puffloopPublic) ||
         (config.APP_TENANT === "katlapatla" && !["/health", "/ready"].includes(request.url.split("?")[0]!) && !request.url.startsWith(config.tenant.callbackPrefix + "/") && !request.url.startsWith("/v1/tenants/katlapatla/admob/ssv") && !request.url.startsWith("/v1/tenants/katlapatla/apple/notifications"))) &&
       request.headers.app !== config.APP_TENANT
     )
       throw new ApiError("validation");
+    if (config.APP_TENANT === "puffloop" && path.startsWith("/v1/auth/apple") &&
+        !(config.APPLE_PRIVATE_KEY_PATH && config.APPLE_KEY_ID && config.APPLE_TEAM_ID && config.ACCOUNT_DELETION_ENABLED))
+      throw new ApiError("disabled");
     // No cookies are accepted as API authority. Native requests use bearer sessions.
     if (request.headers.origin && request.headers.origin !== config.SITE_ORIGIN)
       throw new ApiError("forbidden");
@@ -220,8 +229,12 @@ export const buildApp = async (
   });
   const isMasterland = config.APP_TENANT === "masterland";
   const isKatlaPatla = config.APP_TENANT === "katlapatla";
-  registerAuth(app, isMasterland || isKatlaPatla ? ensureRankingProfile : undefined);
-  if (isKatlaPatla) {
+  const isPuffloop = config.APP_TENANT === "puffloop";
+  registerAuth(app, isMasterland || isKatlaPatla || isPuffloop ? ensureRankingProfile : undefined);
+  if (isPuffloop) {
+    registerPuffloop(app);
+    registerDeletion(app);
+  } else if (isKatlaPatla) {
     registerKatlaPatla(app);
     registerDeletion(app);
   } else {

@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 root=/opt/erdapi
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-for database in masterland_prod evopanel_local katlapatla_prod; do
+for database in masterland_prod evopanel_local katlapatla_prod puffloop_prod; do
     file="$root/backups/$database-$stamp.dump"
     docker compose -f "$root/compose.yml" exec -T postgres pg_dump -U erdapi_owner -Fc "$database" > "$file.part"
     docker compose -f "$root/compose.yml" exec -T postgres pg_restore --list < "$file.part" >/dev/null
