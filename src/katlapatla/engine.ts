@@ -17,12 +17,15 @@ export type Action = z.infer<typeof actionSchema>;
 type Piece = { kind: number; layers: number; foldBonus?: number; objective?: number };
 
 class RoundRandom {
-  constructor(private state: number) {}
+  constructor(private state: number, private useFullRange = false) {}
   private next() {
     this.state = (Math.imul(this.state, 1664525) + 1013904223) >>> 0;
     return this.state;
   }
-  integer(max: number) { return this.next() % max; }
+  integer(max: number) {
+    const value = this.next();
+    return this.useFullRange ? Math.floor(value / 4294967296 * max) : value % max;
+  }
   decimal() { return this.next() / 4294967296; }
 }
 
@@ -44,9 +47,9 @@ export const targetForLevel = (level: number, rules = 7) => {
 };
 export const movesForLevel = (level: number, rules = 7) => rules < 7
   ? Math.max(12, 18 - Math.floor(Math.max(0, level - 1) / 2))
-  : rules >= 8 ? Math.min(36, 16 + Math.floor(Math.max(0, level - 1) / 2) + (level >= 4 ? 2 : 0) + (level >= 12 ? 3 : 0)) + (rules >= 9 ? (level >= 30 ? 6 : 4) : 0) : level <= 3 ? 10 : level <= 10 ? 13 : level <= 30 ? 16 : 18;
+  : rules >= 8 ? Math.min(36, 16 + Math.floor(Math.max(0, level - 1) / 2) + (level >= 4 ? 2 : 0) + (level >= 12 ? 3 : 0)) + (rules >= 9 ? (level >= 30 ? 6 : 4) : 0) + (rules >= 16 && level >= 9 ? 2 : 0) : level <= 3 ? 10 : level <= 10 ? 13 : level <= 30 ? 16 : 18;
 export const openingSizeForLevel = (level: number, rules = 7) => rules < 7
-  ? Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2)) : level <= 3 ? 5 : 4;
+  ? Math.max(2, 5 - Math.floor(Math.max(0, level - 1) / 2)) : level <= 3 || (rules >= 16 && level >= 9) ? 5 : 4;
 
 const candyUnlockLevels = (rules: number) => rules < 7 ? [1,1,1,1,1,3,6,10] : [1,1,1,1,1,4,12,30];
 const legacyCatalogUnlocks = [1,1,1,1,1,4,12,30,16,22,28,36,42,48,54,60,66,72,78,84];
@@ -55,9 +58,9 @@ export const candyKindsForLevel = (level: number, rules = 14) => {
   const catalogUnlocks = rules >= 14 ? currentCatalogUnlocks : legacyCatalogUnlocks;
   const available = catalogUnlocks.flatMap((unlock,i)=>unlock<=level?[i]:[]);
   if (available.length<=8) return available;
-  const rotating=available.filter(i=>i!==4);
+  const rotating=rules>=16?available:available.filter(i=>i!==4);
   const latest=rotating.reduce((a,b)=>catalogUnlocks[a]!>=catalogUnlocks[b]!?a:b);
-  const chosen=new Set([4,latest]);
+  const chosen=new Set(rules>=16?[latest]:[4,latest]);
   for(let i=0; chosen.size<8;i++) chosen.add(rotating[(Math.floor(level/3)+i)%rotating.length]!);
   return [...chosen];
 };
@@ -78,8 +81,8 @@ export const levelDiamondReward = (level: number, rules = 11) =>
   rules>=12?(isCityEnd(level)?5:0):(level % 5 === 0 ? 2 : 0) + ((rules >= 11 ? isCityEnd(level) : level % 10 === 0) ? 8 : 0);
 export const collectionCardReward = (id: number) => id % 3 + 1;
 
-export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false, discoveredCards?: Set<number>) => {
-  const random = new RoundRandom(seed);
+export const createRoundBoard = (seed: number, level: number, rulesVersion: number) => {
+  const random = new RoundRandom(seed, rulesVersion >= 16);
   const candyCount = rulesVersion >= 5 ? candyCountForLevel(level, rulesVersion) : 5;
   const activeKinds=candyKindsForLevel(level,rulesVersion);
   const spawn = (): Piece => ({
@@ -88,7 +91,9 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
   });
   const cells: (Piece | null)[] = Array.from({ length: cellsCount }, spawn);
   const opening = [14, 15, 21, 16, 27];
-  for (const i of opening.slice(0, rulesVersion >= 4 ? openingSizeForLevel(level, rulesVersion) : opening.length)) cells[i] = {kind: 4, layers: 1};
+  if (rulesVersion < 16 || level === 1) {
+    for (const i of opening.slice(0, rulesVersion >= 4 ? openingSizeForLevel(level, rulesVersion) : opening.length)) cells[i] = {kind: 4, layers: 1};
+  }
   if (rulesVersion >= 5 && rulesVersion < 12 && level > 1 && candyUnlockLevels(rulesVersion).includes(level)) {
     cells[0] = {kind: candyCount - 1, layers: 1};
     cells[1] = {kind: candyCount - 1, layers: 1};
@@ -103,6 +108,40 @@ export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, l
       const i=slots[cursor++%slots.length]!;cells[i]={kind:cells[i]!.kind,layers:1,objective:id};
     }
   }
+  if (rulesVersion >= 16 && level > 1) {
+    const four = [
+      [[0,0],[0,1],[1,0],[1,1]],
+      [[0,0],[0,1],[0,2],[0,3]],
+      [[0,0],[1,0],[2,0],[3,0]],
+      [[0,0],[0,1],[0,2],[1,1]],
+      [[0,0],[1,0],[2,0],[2,1]],
+      [[0,1],[1,1],[1,0],[2,0]],
+    ] as const;
+    const five = [
+      [[0,0],[0,1],[0,2],[1,1],[2,1]],
+      [[0,0],[0,1],[1,0],[1,1],[2,0]],
+      [[0,0],[1,0],[2,0],[2,1],[2,2]],
+      [[0,1],[1,0],[1,1],[1,2],[2,1]],
+    ] as const;
+    const placements: number[][] = [];
+    for (const shape of openingSizeForLevel(level, rulesVersion) === 5 ? five : four) {
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < columns; col++) {
+          if (shape.some(([dy, dx]) => row + dy >= rows || col + dx >= columns)) continue;
+          const indices = shape.map(([dy, dx]) => (row + dy) * columns + col + dx);
+          if (indices.every(i => cells[i]?.objective === undefined)) placements.push(indices);
+        }
+      }
+    }
+    const cluster = placements[random.integer(placements.length)]!;
+    const kind = activeKinds[random.integer(activeKinds.length)]!;
+    for (const i of cluster) cells[i] = {kind, layers: 1};
+  }
+  return { cells, random, spawn };
+};
+
+export const replayRound = (seed: number, actions: Action[], rulesVersion = 3, level = 1, abandoned = false, discoveredCards?: Set<number>) => {
+  const {cells, random, spawn} = createRoundBoard(seed, level, rulesVersion);
   let moves = rulesVersion >= 4 ? movesForLevel(level, rulesVersion) : 18;
   const bonusInterval = rulesVersion < 7 ? 4 : level <= 3 ? 2 : level <= 10 ? 3 : 4;
   let score = 0, highestBlast = 0, actionCount = 0, nextBonusAction = bonusInterval;

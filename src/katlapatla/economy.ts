@@ -117,7 +117,7 @@ const roundBody = z.strictObject({
   actions: z.array(actionSchema).max(4096),
   // Older Flutter builds persisted this local-only stream flag in their upload.
   stream_ready: z.boolean().optional(),
-  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12), z.literal(13), z.literal(14), z.literal(15)]).optional(),
+  rules_version: z.union([z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11), z.literal(12), z.literal(13), z.literal(14), z.literal(15), z.literal(16)]).optional(),
   continuation_currency: z.enum(["gold","diamonds"]).optional(),
 });
 const roundResult = z.object({

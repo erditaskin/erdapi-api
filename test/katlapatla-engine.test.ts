@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, candyKindsForLevel, levelDiamondReward, collectionCardReward, extraFoldCostForRules, extraFoldGoldCostForRules, type Action } from "../src/katlapatla/engine.js";
+import { createRoundBoard, replayRound, targetForLevel, movesForLevel, openingSizeForLevel, candyCountForLevel, candyKindsForLevel, levelDiamondReward, collectionCardReward, extraFoldCostForRules, extraFoldGoldCostForRules, type Action } from "../src/katlapatla/engine.js";
 import { parseConfig } from "../src/config.js";
 
 test("Previously issued version one rounds retain their original replay rules", () => {
@@ -215,4 +215,35 @@ test("a v15 level two win at 12825 remains an unfinished v14 round", () => {
   assert.equal(legacy.score, current.score);
   assert.equal(legacy.won, false);
   assert.throws(() => replayRound(3, actions, 14, 2));
+});
+
+
+test("v16 generates distinct playable boards and keeps objective slots", () => {
+  for (const level of [2,4,9,10,11,30,100,1000000000]) {
+    const signatures = new Set<string>();
+    let fixedGrapes = 0;
+    for (let sequence=0; sequence<1000; sequence++) {
+      const seed = (123456789 + Math.imul(sequence+1,2654435761)) >>> 0;
+      const {cells} = createRoundBoard(seed,level,16);
+      const legacy = createRoundBoard(seed,level,15).cells;
+      signatures.add(cells.map(p => p?.objective === undefined ? String(p!.kind) : `o${p.objective}`).join(","));
+      assert.deepEqual(cells.map(p=>p?.objective),legacy.map(p=>p?.objective));
+      assert.ok(cells.some((piece,i)=>piece?.objective===undefined && [i%6<5?i+1:-1,i+6].some(j=>j>=0&&j<48&&cells[j]?.objective===undefined&&cells[j]?.kind===piece?.kind)));
+      if ([14,15,16,21].every(i=>cells[i]?.kind===4&&cells[i]?.objective===undefined)) fixedGrapes++;
+    }
+    assert.equal(signatures.size,1000,`level ${level}`);
+    assert.ok(fixedGrapes<50);
+  }
+  for (const seed of [0,1,0xffffffff]) assert.ok([14,15,16,21,27].every(i=>createRoundBoard(seed,1,16).cells[i]?.kind===4));
+});
+
+test("v16 mission board and deterministic replay agree with Flutter",()=>{
+  const {cells}=createRoundBoard(123456789,10,16);
+  assert.deepEqual(cells.map(p=>p!.objective===undefined?p!.kind:-1-p!.objective),[3,1,6,4,6,4,4,6,-1,3,-1,4,4,4,20,4,1,1,6,0,-4,6,5,6,20,5,0,1,4,7,3,4,0,5,5,1,7,1,0,0,0,5,6,1,7,3,0,4]);
+  const actions:Action[]=[];
+  for(const [from,to] of [[5,11],[4,10],[4,10],[4,5],[4,10],[3,4],[3,4],[2,3],[4,10],[6,12],[0,6],[0,6]] as const) actions.push({type:"fold",from,to},{type:"blast",index:to});
+  const result = replayRound(123456789,actions,16,10,true);
+  assert.equal(result.score,2970);
+  assert.equal(result.highestBlast,2);
+  assert.equal(result.won,false);
 });

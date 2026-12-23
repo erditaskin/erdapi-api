@@ -74,3 +74,37 @@ test('Katla v15 settlement accepts rounded wins and preserves legacy validation'
     assert.deepEqual(history.json(),[{level:2,score:12825,stars:1}]);
   } finally {await app.close();if(owner)await db`delete from users where id=${owner}`;await db.end();}
 });
+
+
+test('Katla v16 mission win advances wallet once and records new rules', {skip:!database}, async()=>{
+  const parsed = new URL(database!);
+  assert.equal(parsed.hostname,'127.0.0.1');
+  assert.match(parsed.pathname,/^\/katlapatla_test_/);
+  const config = parseConfig({APP_TENANT:'katlapatla',NODE_ENV:'test',DATABASE_URL:database,LOG_LEVEL:'silent'});
+  const db = connect(config), app = await buildApp(config,db);
+  let owner: string | undefined;
+  try {
+    const deviceHeaders = {app:'katlapatla','x-erdapi-device-id':randomUUID(),'x-erdapi-device-os':'ios'};
+    const login = await app.inject({method:'POST',url:'/v1/auth/guest',headers:deviceHeaders,payload:{request_id:randomUUID()}});
+    assert.equal(login.statusCode,200,login.body);
+    const session = login.json(); owner = session.user.id;
+    const headers = {...deviceHeaders,authorization:`Bearer ${session.access_token}`};
+    await db`insert into player_wallets(user_id,level) values (${owner!},10) on conflict(user_id) do update set level=10`;
+    const payload = {id:randomUUID(),root:(1-2654435761)>>>0,sequence:0,level:10,occurred_at:Date.now(),abandoned:false,rules_version:16,
+      actions: [{"type":"fold","from":3,"to":9},{"type":"blast","index":9},{"type":"fold","from":7,"to":8},{"type":"fold","from":23,"to":17},{"type":"fold","from":21,"to":22},{"type":"blast","index":22},{"type":"fold","from":2,"to":3},{"type":"fold","from":16,"to":10},{"type":"fold","from":40,"to":41},{"type":"blast","index":41},{"type":"fold","from":10,"to":16},{"type":"fold","from":40,"to":46},{"type":"fold","from":13,"to":19},{"type":"fold","from":19,"to":25},{"type":"blast","index":25},{"type":"fold","from":7,"to":8},{"type":"fold","from":26,"to":25},{"type":"fold","from":37,"to":43},{"type":"blast","index":43},{"type":"fold","from":2,"to":3},{"type":"fold","from":25,"to":26},{"type":"blast","index":26},{"type":"fold","from":11,"to":17},{"type":"fold","from":31,"to":30},{"type":"blast","index":30},{"type":"fold","from":34,"to":40},{"type":"blast","index":40}]};
+    const first = await app.inject({method:'POST',url:'/v1/economy/rounds',headers,payload});
+    assert.equal(first.statusCode,200,first.body);
+    assert.equal(first.json().won,true);
+    assert.equal(first.json().score,22065);
+    assert.equal(first.json().wallet.level,11);
+    assert.equal(first.json().wallet.lives,5);
+    const retry = await app.inject({method:'POST',url:'/v1/economy/rounds',headers,payload});
+    assert.equal(retry.statusCode,200,retry.body);
+    assert.equal(retry.json().wallet.level,11);
+    const [round] = await db`select rules_version from rounds where id=${payload.id}`;
+    assert.equal(Number(round?.rules_version),16);
+    const history = await app.inject({url:'/v1/economy/level-results',headers});
+    assert.equal(history.statusCode,200,history.body);
+    assert.deepEqual(history.json(),[{level:10,score:22065,stars:1}]);
+  } finally {await app.close();if(owner)await db`delete from users where id=${owner}`;await db.end();}
+});
