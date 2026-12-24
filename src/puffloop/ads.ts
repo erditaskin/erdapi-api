@@ -61,7 +61,6 @@ export const registerAds = (app: App) => {
       },
     },
     async (request) => {
-      if (!enabled) throw new ApiError("disabled");
       const keys = await verifierKeys(request.query.key_id ?? "");
       let params: URLSearchParams;
       try {
@@ -72,6 +71,8 @@ export const registerAds = (app: App) => {
       } catch {
         throw new ApiError("validation");
       }
+      // AdMob signs the console probe with sample metadata. It must never grant a reward.
+      if (!enabled) return { status: "verified_rewards_disabled" };
       const user = z.uuid().parse(params.get("user_id")),
         intent = z.uuid().parse(params.get("custom_data"));
       const stamp = z.coerce.number().int().parse(params.get("timestamp"));
